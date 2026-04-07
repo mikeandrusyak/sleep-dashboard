@@ -1,0 +1,80 @@
+import sqlite3
+import os
+from config import DB_PATH
+
+
+def get_connection() -> sqlite3.Connection:
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    conn = get_connection()
+    with conn:
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS oura_sleep (
+                id          TEXT PRIMARY KEY,
+                date        TEXT NOT NULL,
+                score       INTEGER,
+                total_sec   INTEGER,
+                deep_sec    INTEGER,
+                rem_sec     INTEGER,
+                light_sec   INTEGER,
+                awake_sec   INTEGER,
+                efficiency  INTEGER,
+                hr_avg      REAL,
+                hrv_avg     REAL,
+                breath_avg  REAL,
+                created_at  TEXT DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS apple_sleep (
+                id              TEXT PRIMARY KEY,
+                date            TEXT NOT NULL,
+                total_sec       INTEGER,
+                deep_sec        INTEGER,
+                rem_sec         INTEGER,
+                light_sec       INTEGER,
+                awake_sec       INTEGER,
+                hr_avg          REAL,
+                hrv_avg         REAL,
+                created_at      TEXT DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS room_sensors (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp   TEXT NOT NULL,
+                co2         REAL,
+                temperature REAL,
+                humidity    REAL,
+                light       REAL,
+                sound       REAL,
+                no2         REAL,
+                voc         REAL,
+                co          REAL
+            );
+
+            CREATE TABLE IF NOT EXISTS sync_log (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                source      TEXT NOT NULL,
+                status      TEXT NOT NULL,
+                message     TEXT,
+                synced_at   TEXT DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS apple_sleep_stages (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                date        TEXT NOT NULL,
+                start_time  TEXT NOT NULL,
+                end_time    TEXT NOT NULL,
+                stage       TEXT NOT NULL,
+                duration_sec INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_stages_date ON apple_sleep_stages(date);
+            CREATE INDEX IF NOT EXISTS idx_apple_date     ON apple_sleep(date);
+            CREATE INDEX IF NOT EXISTS idx_room_timestamp ON room_sensors(timestamp);
+        """)
+    conn.close()

@@ -1,0 +1,8 @@
+.venv
+.agents
+__pycache__/
+*.pyc
+.env
+data/
+*.db
+skills-lock.json

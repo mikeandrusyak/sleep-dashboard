@@ -1,8 +1,125 @@
-# IVI
+# Sleep & Environment Dashboard
 
+Інтерактивний дашборд для аналізу сну — об'єднує дані з **Oura Ring**, **Apple Watch** та **ThingSpeak** сенсорів спальні.
 
+## Джерела даних
+- **Oura Ring** — sleep score, фази сну, HRV, пульс (Oura API v2)
+- **Apple Watch** — тривалість сну, фази, HRV (через Health Auto Export)
+- **ThingSpeak** — CO₂, температура, вологість, освітлення, шум, NO₂, VOC, CO
 
-## Getting started
+## Технічний стек
+- **Python 3.12** + Plotly Dash + Flask
+- **SQLite** (persistent storage)
+- **APScheduler** — автоматичний збір даних
+- **Azure App Service (B1)** — хостинг
+- **FHNW GitLab CI/CD** — деплой
+
+---
+
+## Локальний запуск
+
+```bash
+# 1. Клонувати репозиторій
+git clone <repo-url>
+cd ivi
+
+# 2. Створити venv та встановити залежності
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+# 3. Налаштувати змінні середовища
+cp .env.example .env
+# Відредагувати .env — додати свої API ключі
+
+# 4. Запустити
+python app.py
+# → http://localhost:8050
+```
+
+---
+
+## Змінні середовища (.env)
+
+| Змінна | Опис |
+|--------|------|
+| `OURA_TOKEN` | Oura Personal Access Token |
+| `THINGSPEAK_CHANNEL_ID` | ID каналу ThingSpeak |
+| `THINGSPEAK_READ_KEY` | Read API Key ThingSpeak |
+| `APPLE_WEBHOOK_SECRET` | Секрет для Health Auto Export (опційно) |
+| `DB_PATH` | Шлях до SQLite бази (default: `/home/data/sleep.db`) |
+
+---
+
+## Налаштування Apple Watch (Health Auto Export)
+
+1. Встановити [Health Auto Export](https://apps.apple.com/app/id1115567069) на iPhone
+2. В налаштуваннях → **Automation** → **REST API**
+3. URL: `https://<your-app>.azurewebsites.net/webhook/apple`
+4. Метод: `POST`
+5. Header: `X-Webhook-Secret: <ваш APPLE_WEBHOOK_SECRET>`
+
+---
+
+## Деплой на Azure App Service
+
+### 1. Створити App Service
+```bash
+az group create --name sleep-dashboard-rg --location westeurope
+az appservice plan create --name sleep-plan --resource-group sleep-dashboard-rg --sku B1 --is-linux
+az webapp create --name sleep-dashboard --resource-group sleep-dashboard-rg \
+  --plan sleep-plan --runtime "PYTHON:3.12"
+```
+
+### 2. Persistent storage для SQLite
+```bash
+az webapp config appsettings set \
+  --name sleep-dashboard --resource-group sleep-dashboard-rg \
+  --settings DB_PATH="/home/data/sleep.db"
+```
+
+### 3. Startup command в Azure Portal
+```
+bash startup.sh
+```
+
+### 4. GitLab CI/CD Variables (Settings → CI/CD → Variables)
+| Variable | Значення |
+|----------|---------|
+| `AZURE_CLIENT_ID` | Service Principal ID |
+| `AZURE_CLIENT_SECRET` | Service Principal Secret |
+| `AZURE_TENANT_ID` | Azure Tenant ID |
+| `AZURE_RESOURCE_GROUP` | `sleep-dashboard-rg` |
+| `AZURE_APP_NAME` | `sleep-dashboard` |
+| `OURA_TOKEN` | Oura API token |
+| `THINGSPEAK_CHANNEL_ID` | ThingSpeak channel ID |
+| `THINGSPEAK_READ_KEY` | ThingSpeak read key |
+
+---
+
+## Структура проєкту
+
+```
+ivi/
+├── app.py                    ← Точка входу (Dash + Flask)
+├── config.py                 ← Конфігурація
+├── requirements.txt
+├── startup.sh                ← Azure startup script
+├── .gitlab-ci.yml            ← CI/CD pipeline
+├── collector/
+│   ├── oura.py               ← Oura API v2 клієнт
+│   ├── thingspeak.py         ← ThingSpeak клієнт
+│   └── scheduler.py          ← APScheduler (cron задачі)
+├── webhook/
+│   └── apple_health.py       ← Apple Watch webhook
+├── db/
+│   ├── models.py             ← SQLite схема + init
+│   └── queries.py            ← Pandas запити
+└── dashboard/
+    ├── layouts.py            ← Dash layout + фільтри
+    └── callbacks.py          ← Графіки (4 вкладки)
+```
+
 
 To make it easy for you to get started with GitLab, here's a list of recommended next steps.
 
