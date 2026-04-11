@@ -1,9 +1,13 @@
 import logging
+import dash
+import dash_bootstrap_components as dbc
 from flask import Flask
 from db.models import init_db
 from webhook.apple_health import apple_bp
 from collector.scheduler import start_scheduler
 from config import PORT, DEBUG
+from dashboard.layout import create_layout
+from dashboard.callbacks import register_callbacks
 
 logging.basicConfig(
     level=logging.INFO,
@@ -12,9 +16,22 @@ logging.basicConfig(
 
 init_db()
 
-app = Flask(__name__)
-app.register_blueprint(apple_bp)
+server = Flask(__name__)
+server.register_blueprint(apple_bp)
+
+dash_app = dash.Dash(
+    __name__,
+    server=server,
+    url_base_pathname="/",
+    external_stylesheets=[dbc.themes.BOOTSTRAP],
+    title="Sleep Dashboard",
+)
+dash_app.layout = create_layout()
+register_callbacks(dash_app)
+
+# Keep `app` as an alias so gunicorn / existing references still work
+app = server
 
 if __name__ == "__main__":
     start_scheduler()
-    app.run(host="0.0.0.0", port=PORT, debug=DEBUG)
+    server.run(host="0.0.0.0", port=PORT, debug=DEBUG)
