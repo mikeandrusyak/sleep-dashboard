@@ -34,7 +34,7 @@ def _base_layout(**kwargs) -> dict:
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         font=dict(family="Inter, system-ui, sans-serif", size=12),
-        margin=dict(l=40, r=20, t=20, b=40),
+        margin=kwargs.pop("margin", dict(l=40, r=20, t=20, b=40)),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
         **kwargs,
     )
@@ -159,7 +159,7 @@ def register_callbacks(app):
             color = STAGE_COLORS.get(row["stage"], "#ccc")
             fig.add_trace(go.Bar(
                 name=row["stage"],
-                x=[row["duration_min"]],
+                x=[row["duration_sec"] * 1000],  # ms for Plotly date axis
                 y=["Apple"],
                 base=[row["start_time"]],
                 orientation="h",
@@ -168,7 +168,7 @@ def register_callbacks(app):
                 hovertemplate=(
                     f"<b>{row['stage']}</b><br>"
                     f"{row['start_time'].strftime('%H:%M')} – {row['end_time'].strftime('%H:%M')}<br>"
-                    f"Duration: {int(row['duration_min'])}min<extra></extra>"
+                    f"Duration: {int(row['duration_sec'] // 60)}min<extra></extra>"
                 ),
             ))
 

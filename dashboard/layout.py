@@ -35,6 +35,8 @@ def _date_picker(available_dates: list[str]) -> dbc.Row:
         (date.fromisoformat(max_d) - timedelta(days=6)).isoformat()
     )
 
+    today = str(date.today())
+
     return dbc.Row(
         dbc.Col(
             dbc.Card(
@@ -45,7 +47,7 @@ def _date_picker(available_dates: list[str]) -> dbc.Row:
                             dcc.DatePickerSingle(
                                 id="date-from",
                                 min_date_allowed=min_d,
-                                max_date_allowed=max_d,
+                                max_date_allowed=today,
                                 date=default_start,
                                 display_format="DD MMM YYYY",
                             ),
@@ -56,7 +58,7 @@ def _date_picker(available_dates: list[str]) -> dbc.Row:
                             dcc.DatePickerSingle(
                                 id="date-to",
                                 min_date_allowed=min_d,
-                                max_date_allowed=max_d,
+                                max_date_allowed=today,
                                 date=max_d,
                                 display_format="DD MMM YYYY",
                             ),

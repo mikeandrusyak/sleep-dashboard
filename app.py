@@ -26,7 +26,7 @@ dash_app = dash.Dash(
     external_stylesheets=[dbc.themes.BOOTSTRAP],
     title="Sleep Dashboard",
 )
-dash_app.layout = create_layout()
+dash_app.layout = create_layout  # called on each page load to pick up new data
 register_callbacks(dash_app)
 
 # Keep `app` as an alias so gunicorn / existing references still work
