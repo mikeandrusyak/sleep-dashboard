@@ -1,91 +1,110 @@
 # Sleep & Environment Dashboard
 
-Інтерактивний дашборд для аналізу сну — об'єднує дані з **Oura Ring**, **Apple Watch** та **ThingSpeak** сенсорів спальні.
+An interactive dashboard for sleep analysis — combines data from **Oura Ring**, **Apple Watch**, and **ThingSpeak** bedroom sensors.
 
-## Джерела даних
-- **Oura Ring** — sleep score, фази сну, HRV, пульс (Oura API v2)
-- **Apple Watch** — тривалість сну, фази, HRV (через Health Auto Export)
-- **ThingSpeak** — CO₂, температура, вологість, освітлення, шум, NO₂, VOC, CO
+## Data Sources
+- **Oura Ring** — sleep score, sleep stages, HRV, heart rate (Oura API v2)
+- **Apple Watch** — sleep duration, stages, HRV (via Health Auto Export)
+- **ThingSpeak** — CO₂, temperature, humidity, light, sound, NO₂, VOC, CO
 
-## Технічний стек
+## Tech Stack
 - **Python 3.12** + Plotly Dash + Flask
 - **SQLite** (persistent storage)
-- **APScheduler** — автоматичний збір даних
-- **Azure App Service (B1)** — хостинг
-- **FHNW GitLab CI/CD** — деплой
+- **APScheduler** — automatic data collection
+- **Azure App Service (B1)** — hosting
+- **FHNW GitLab CI/CD** — deployment
 
 ---
 
-## Локальний запуск
+## Local Setup
 
 ```bash
-# 1. Клонувати репозиторій
+# 1. Clone the repository
 git clone <repo-url>
 cd ivi
 
-# 2. Створити venv та встановити залежності
+# 2. Create venv and install dependencies
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# 3. Налаштувати змінні середовища
+# 3. Configure environment variables
 cp .env.example .env
-# Відредагувати .env — додати свої API ключі
+# Edit .env — add your API keys
 
-# 4. Запустити
+# 4. Run
 python app.py
 # → http://localhost:8050
 ```
 
 ---
 
-## Змінні середовища (.env)
+## Updating Data Manually
 
-| Змінна | Опис |
-|--------|------|
+Data is collected automatically by the scheduler every ~30 minutes while the app is running.
+To trigger a manual sync without restarting, run these one-liners:
+
+```bash
+source .venv/bin/activate
+
+# Oura Ring (last 7 days)
+python -c "from collector.oura import sync_oura; sync_oura(days_back=7)"
+
+# ThingSpeak — last 60 min
+python -c "from collector.thingspeak import sync_thingspeak; sync_thingspeak(minutes_back=60)"
+
+# ThingSpeak — backfill last 24h
+python -c "from collector.thingspeak import sync_thingspeak; sync_thingspeak(minutes_back=1440)"
+```
+
+Apple Watch data arrives automatically via the webhook (`POST /webhook/apple`) sent by **Health Auto Export** — no manual sync needed.
+
+---
+
+## Environment Variables (.env)
+
+| Variable | Description |
+|---|---|
 | `OURA_TOKEN` | Oura Personal Access Token |
-| `THINGSPEAK_CHANNEL_ID` | ID каналу ThingSpeak |
-| `THINGSPEAK_READ_KEY` | Read API Key ThingSpeak |
-| `APPLE_WEBHOOK_SECRET` | Секрет для Health Auto Export (опційно) |
-| `DB_PATH` | Шлях до SQLite бази (default: `/home/data/sleep.db`) |
+| `THINGSPEAK_CHANNEL_ID` | ThingSpeak channel ID |
+| `THINGSPEAK_READ_KEY` | ThingSpeak Read API Key |
+| `APPLE_WEBHOOK_SECRET` | Secret for Health Auto Export (optional) |
+| `DB_PATH` | Path to SQLite database (default: `/home/data/sleep.db`) |
 
 ---
 
-## Налаштування Apple Watch (Health Auto Export)
+## Apple Watch Setup (Health Auto Export)
 
-1. Встановити [Health Auto Export](https://apps.apple.com/app/id1115567069) на iPhone
-2. В налаштуваннях → **Automation** → **REST API**
+1. Install [Health Auto Export](https://apps.apple.com/app/id1115567069) on iPhone
+2. Go to Settings → **Automation** → **REST API**
 3. URL: `https://<your-app>.azurewebsites.net/webhook/apple`
-4. Метод: `POST`
-5. Header: `X-Webhook-Secret: <ваш APPLE_WEBHOOK_SECRET>`
+4. Method: `POST`
+5. Header: `X-Webhook-Secret: <your APPLE_WEBHOOK_SECRET>`
 
 ---
 
-## Деплой на Azure App Service
+## Deploy to Azure App Service
 
-### 1. Створити App Service
+### 1. Create App Service
 ```bash
 az group create --name sleep-dashboard-rg --location westeurope
 az appservice plan create --name sleep-plan --resource-group sleep-dashboard-rg --sku B1 --is-linux
-az webapp create --name sleep-dashboard --resource-group sleep-dashboard-rg \
-  --plan sleep-plan --runtime "PYTHON:3.12"
+az webapp create --name sleep-dashboard --resource-group sleep-dashboard-rg --plan sleep-plan --runtime "PYTHON:3.12"
 ```
 
-### 2. Persistent storage для SQLite
+### 2. Persistent storage for SQLite
 ```bash
-az webapp config appsettings set \
-  --name sleep-dashboard --resource-group sleep-dashboard-rg \
-  --settings DB_PATH="/home/data/sleep.db"
+az webapp config appsettings set --name sleep-dashboard --resource-group sleep-dashboard-rg --settings DB_PATH="/home/data/sleep.db"
 ```
 
-### 3. Startup command в Azure Portal
+### 3. Startup command in Azure Portal
 ```
 bash startup.sh
 ```
 
 ### 4. GitLab CI/CD Variables (Settings → CI/CD → Variables)
-| Variable | Значення |
-|----------|---------|
+| Variable | Value |
+|---|---|
 | `AZURE_CLIENT_ID` | Service Principal ID |
 | `AZURE_CLIENT_SECRET` | Service Principal Secret |
 | `AZURE_TENANT_ID` | Azure Tenant ID |
@@ -97,114 +116,25 @@ bash startup.sh
 
 ---
 
-## Структура проєкту
+## Project Structure
 
 ```
 ivi/
-├── app.py                    ← Точка входу (Dash + Flask)
-├── config.py                 ← Конфігурація
+├── app.py                    ← Entry point (Dash + Flask)
+├── config.py                 ← Configuration
 ├── requirements.txt
 ├── startup.sh                ← Azure startup script
 ├── .gitlab-ci.yml            ← CI/CD pipeline
 ├── collector/
-│   ├── oura.py               ← Oura API v2 клієнт
-│   ├── thingspeak.py         ← ThingSpeak клієнт
-│   └── scheduler.py          ← APScheduler (cron задачі)
+│   ├── oura.py               ← Oura API v2 client
+│   ├── thingspeak.py         ← ThingSpeak client
+│   └── scheduler.py          ← APScheduler (cron jobs)
 ├── webhook/
-│   └── apple_health.py       ← Apple Watch webhook
+│   └── apple_health.py       ← Apple Watch webhook receiver
 ├── db/
-│   ├── models.py             ← SQLite схема + init
-│   └── queries.py            ← Pandas запити
+│   └── models.py             ← SQLite schema + init
 └── dashboard/
-    ├── layouts.py            ← Dash layout + фільтри
-    └── callbacks.py          ← Графіки (4 вкладки)
+    ├── queries.py            ← Pandas/SQL query helpers
+    ├── layout.py             ← Dash layout + date picker
+    └── callbacks.py          ← Charts & interactivity
 ```
-
-
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
-```
-cd existing_repo
-git remote add origin https://gitlab.fhnw.ch/ds-data-visualization/ivi_gdv_van/mykhailo-andrusiak/ivi.git
-git branch -M main
-git push -uf origin main
-```
-
-## Integrate with your tools
-
-* [Set up project integrations](https://gitlab.fhnw.ch/ds-data-visualization/ivi_gdv_van/mykhailo-andrusiak/ivi/-/settings/integrations)
-
-## Collaborate with your team
-
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
