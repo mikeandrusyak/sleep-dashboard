@@ -12,7 +12,7 @@ from dashboard.queries import (
     get_oura_phases,
     get_room_night,
 )
-from dashboard.layout import APPLE_COLOR, OURA_COLOR, OURA_STAGE_COLORS
+from dashboard.layout import APPLE_COLOR, OURA_COLOR
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -254,41 +254,21 @@ def register_callbacks(app):
         )
         return fig, summary
 
-    # ── Chart 2b: Oura Donut + metric badges ────────────────────────────────
+    # ── Oura metric badges ───────────────────────────────────────────────────
 
     @app.callback(
-        Output("chart-oura-donut", "figure"),
         Output("oura-metrics", "children"),
         Input("selected-date", "data"),
     )
     def update_oura_detail(date_str):
         if not date_str:
-            return _empty_fig("Select a night above"), []
+            return []
 
         rec = get_oura_day(date_str)
         if not rec:
-            return _empty_fig("No Oura data for this night"), []
+            return []
 
-        labels = ["Deep", "REM", "Light", "Awake"]
-        values = [rec["deep_sec"], rec["rem_sec"], rec["light_sec"], rec["awake_sec"]]
-        colors = [OURA_STAGE_COLORS[k] for k in ["deep", "rem", "light", "awake"]]
-
-        fig = go.Figure(go.Pie(
-            labels=labels,
-            values=values,
-            marker=dict(colors=colors),
-            hole=0.45,
-            hovertemplate="%{label}: %{value:.0f}s (%{percent})<extra></extra>",
-            textinfo="label+percent",
-        ))
-        fig.update_layout(
-            **_base_layout(margin=dict(l=0, r=0, t=10, b=0)),
-            title=dict(text="Oura — Stage breakdown", font=dict(size=12), x=0.02),
-            showlegend=False,
-        )
-
-        # Metric badges
-        badges = dbc.Row(
+        return dbc.Row(
             [
                 _badge("Score", rec.get("score"), color="primary"),
                 _badge("Efficiency", f"{rec.get('efficiency')}%", color="success"),
@@ -299,7 +279,6 @@ def register_callbacks(app):
             ],
             className="g-1",
         )
-        return fig, badges
 
     # ── Chart 3: Room sensors ────────────────────────────────────────────────
 

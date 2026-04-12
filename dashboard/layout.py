@@ -153,13 +153,7 @@ def create_layout() -> html.Div:
                                                     style={"height": "380px"},
                                                 ),
                                                 # Oura metric badges
-                                                html.Div(id="oura-metrics", className="mt-1 mb-1"),
-                                                # Oura donut
-                                                dcc.Graph(
-                                                    id="chart-oura-donut",
-                                                    config={"displayModeBar": False},
-                                                    style={"height": "200px"},
-                                                ),
+                                                html.Div(id="oura-metrics", className="mt-1"),
                                             ]
                                         ),
                                     ],
