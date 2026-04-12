@@ -76,17 +76,51 @@ def get_oura_day(date: str) -> dict | None:
 
 
 def get_apple_stages(date: str) -> pd.DataFrame:
-    """Return Apple sleep stage segments for a given date as a DataFrame."""
+    """
+    Return Apple sleep stage segments for the sleep session associated with *date*
+    (i.e. the night that ends on *date* morning, matching Oura's convention).
+
+    Filters by the Oura bedtime_start/bedtime_end window when available; falls back
+    to a heuristic window of 20:00 previous evening → 12:00 noon of *date*.
+    """
     conn = get_connection()
+
+    # Try to get the Oura-defined sleep window for this date
+    oura_row = conn.execute(
+        "SELECT bedtime_start, bedtime_end FROM oura_sleep WHERE date = ?", (date,)
+    ).fetchone()
+
+    # Fetch stages from both the previous day and the current date
+    prev_date = (pd.Timestamp(date) - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
     df = pd.read_sql_query(
-        "SELECT * FROM apple_sleep_stages WHERE date = ? ORDER BY start_time",
-        conn, params=(date,),
+        "SELECT * FROM apple_sleep_stages WHERE date IN (?, ?) ORDER BY start_time",
+        conn, params=(prev_date, date),
     )
     conn.close()
+
+    if df.empty:
+        return df
+
+    df["start_time"] = pd.to_datetime(df["start_time"], utc=True)
+    df["end_time"]   = pd.to_datetime(df["end_time"], utc=True)
+
+    # Determine the sleep window in UTC
+    if oura_row and oura_row["bedtime_start"] and oura_row["bedtime_end"]:
+        window_start = pd.Timestamp(oura_row["bedtime_start"]).tz_convert("UTC")
+        window_end   = pd.Timestamp(oura_row["bedtime_end"]).tz_convert("UTC")
+    else:
+        tz = "Europe/Zurich"
+        window_start = pd.Timestamp(f"{prev_date}T20:00:00").tz_localize(tz).tz_convert("UTC")
+        window_end   = pd.Timestamp(f"{date}T12:00:00").tz_localize(tz).tz_convert("UTC")
+
+    df = df[(df["start_time"] >= window_start) & (df["start_time"] < window_end)].copy()
+
     if not df.empty:
-        df["start_time"] = pd.to_datetime(df["start_time"], utc=True).dt.tz_convert("Europe/Zurich")
-        df["end_time"] = pd.to_datetime(df["end_time"], utc=True).dt.tz_convert("Europe/Zurich")
+        tz = "Europe/Zurich"
+        df["start_time"] = df["start_time"].dt.tz_convert(tz)
+        df["end_time"]   = df["end_time"].dt.tz_convert(tz)
         df["duration_min"] = df["duration_sec"] / 60
+
     return df
 
 
