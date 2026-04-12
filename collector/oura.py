@@ -42,8 +42,9 @@ def save_oura_sleep(records: list, scores: dict):
             conn.execute("""
                 INSERT OR REPLACE INTO oura_sleep
                     (id, date, score, total_sec, deep_sec, rem_sec,
-                     light_sec, awake_sec, efficiency, hr_avg, hrv_avg, breath_avg)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     light_sec, awake_sec, efficiency, hr_avg, hrv_avg, breath_avg,
+                     bedtime_start, bedtime_end, sleep_phase_5_min)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 r["id"],
                 r["day"],
@@ -57,6 +58,9 @@ def save_oura_sleep(records: list, scores: dict):
                 r.get("average_heart_rate"),
                 r.get("average_hrv"),
                 r.get("average_breath"),
+                r.get("bedtime_start"),
+                r.get("bedtime_end"),
+                r.get("sleep_phase_5_min"),
             ))
             inserted += 1
     conn.close()

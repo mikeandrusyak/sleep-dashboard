@@ -1,5 +1,7 @@
 """Dash callbacks — all interactivity for the Sleep Dashboard."""
+import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import dash_bootstrap_components as dbc
 from dash import Input, Output, State, callback, html, no_update
 from dashboard.queries import (
@@ -7,9 +9,10 @@ from dashboard.queries import (
     get_apple_range,
     get_oura_day,
     get_oura_range,
+    get_oura_phases,
     get_room_night,
 )
-from dashboard.layout import APPLE_COLOR, OURA_COLOR, OURA_STAGE_COLORS, STAGE_COLORS
+from dashboard.layout import APPLE_COLOR, OURA_COLOR, OURA_STAGE_COLORS
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -140,53 +143,116 @@ def register_callbacks(app):
         d = dt_date.fromisoformat(date_str)
         return f"Night of {d.strftime('%A, %d %B %Y')}"
 
-    # ── Chart 2a: Apple Hypnogram ────────────────────────────────────────────
+    # ── Shared somnogram helpers ─────────────────────────────────────────────
+    _STAGE_LEVEL = {"Deep": 1, "Light": 2, "REM": 3, "Awake": 4}
+    _STAGE_COLOR = {"Deep": "#1565C0", "Light": "#42A5F5", "REM": "#7E57C2", "Awake": "#BDBDBD"}
+    _STAGE_ORDER = ["Deep", "Light", "REM", "Awake"]
+
+    def _add_somnogram_traces(fig, df, row, added_to_legend):
+        """Add vertical bar somnogram traces from a DataFrame with start_time/end_time/stage."""
+        for stage in _STAGE_ORDER:
+            subset = df[df["stage"] == stage]
+            if subset.empty:
+                continue
+            level = _STAGE_LEVEL[stage]
+            color = _STAGE_COLOR[stage]
+            mid = subset["start_time"] + pd.to_timedelta(subset["duration_sec"] / 2, unit="s")
+            fig.add_trace(go.Bar(
+                name=stage,
+                legendgroup=stage,
+                showlegend=(stage not in added_to_legend),
+                x=mid,
+                y=[level] * len(subset),
+                width=subset["duration_sec"].values * 1000,
+                marker_color=color,
+                base=0,
+                customdata=list(zip(
+                    subset["start_time"].dt.strftime("%H:%M"),
+                    subset["end_time"].dt.strftime("%H:%M"),
+                    (subset["duration_sec"] // 60).astype(int),
+                )),
+                hovertemplate=(
+                    f"<b>{stage}</b><br>"
+                    "%{customdata[0]} – %{customdata[1]}<br>"
+                    "%{customdata[2]} min<extra></extra>"
+                ),
+            ), row=row, col=1)
+            added_to_legend.add(stage)
+
+    # ── Chart 2: Combined Oura + Apple somnogram ─────────────────────────────
 
     @app.callback(
         Output("chart-hypnogram", "figure"),
+        Output("apple-sleep-summary", "children"),
         Input("selected-date", "data"),
     )
     def update_hypnogram(date_str):
         if not date_str:
-            return _empty_fig("Select a night above")
+            return _empty_fig("Select a night above"), []
 
-        stages = get_apple_stages(date_str)
-        if stages.empty:
-            return _empty_fig("No Apple Watch data for this night")
+        oura_df  = get_oura_phases(date_str)
+        apple_df = get_apple_stages(date_str)
+        has_oura  = not oura_df.empty
+        has_apple = not apple_df.empty
 
-        fig = go.Figure()
-        for _, row in stages.iterrows():
-            color = STAGE_COLORS.get(row["stage"], "#ccc")
-            fig.add_trace(go.Bar(
-                name=row["stage"],
-                x=[row["duration_sec"] * 1000],  # ms for Plotly date axis
-                y=["Apple"],
-                base=[row["start_time"]],
-                orientation="h",
-                marker_color=color,
-                showlegend=False,
-                hovertemplate=(
-                    f"<b>{row['stage']}</b><br>"
-                    f"{row['start_time'].strftime('%H:%M')} – {row['end_time'].strftime('%H:%M')}<br>"
-                    f"Duration: {int(row['duration_sec'] // 60)}min<extra></extra>"
-                ),
-            ))
+        if not has_oura and not has_apple:
+            return _empty_fig("No sleep stage data for this night"), []
 
-        # Legend entries (one per stage type)
-        for stage, color in STAGE_COLORS.items():
-            fig.add_trace(go.Bar(
-                name=stage, x=[None], y=["Apple"],
-                marker_color=color, showlegend=True, orientation="h",
-            ))
+        # ── Apple metrics header ──────────────────────────────────────────────
+        summary = []
+        if has_apple:
+            asleep_sec   = apple_df.loc[apple_df["stage"] != "Awake", "duration_sec"].sum()
+            duration_sec = (apple_df["end_time"].max() - apple_df["start_time"].min()).total_seconds()
+            summary = dbc.Row([
+                dbc.Col([
+                    html.Div("TIME ASLEEP", className="text-muted fw-semibold",
+                             style={"fontSize": "0.7rem", "letterSpacing": "0.05em"}),
+                    html.Div(_fmt_hm(asleep_sec), className="fw-bold",
+                             style={"fontSize": "1.6rem", "lineHeight": "1.2"}),
+                    html.Div(f"Total duration {_fmt_hm(duration_sec)}", className="text-muted",
+                             style={"fontSize": "0.8rem"}),
+                ], width="auto"),
+            ], className="mb-2 ps-1")
+
+        # ── Subplot layout ────────────────────────────────────────────────────
+        rows    = [r for r, flag in [("Oura", has_oura), ("Apple", has_apple)] if flag]
+        n_rows  = len(rows)
+        ytitles = {"Oura": "Oura Ring", "Apple": "Apple Watch"}
+
+        fig = make_subplots(
+            rows=n_rows, cols=1,
+            shared_xaxes=True,
+            row_heights=[1 / n_rows] * n_rows,
+            vertical_spacing=0.08,
+            subplot_titles=[ytitles[r] for r in rows],
+        )
+
+        _YTICK = dict(
+            tickmode="array",
+            tickvals=[1, 2, 3, 4],
+            ticktext=["Deep", "Light", "REM", "Awake"],
+            range=[0, 5],
+            gridcolor="#eee",
+        )
+
+        added_to_legend: set = set()
+        for idx, source in enumerate(rows, start=1):
+            df = oura_df if source == "Oura" else apple_df
+            _add_somnogram_traces(fig, df, row=idx, added_to_legend=added_to_legend)
+            fig.update_yaxes(**_YTICK, row=idx, col=1)
+            fig.update_xaxes(type="date", tickformat="%H:%M", gridcolor="#eee", row=idx, col=1)
 
         fig.update_layout(
-            **_base_layout(margin=dict(l=60, r=20, t=10, b=30)),
-            barmode="stack",
-            xaxis=dict(type="date", tickformat="%H:%M", gridcolor="#eee", title="Time"),
-            yaxis=dict(visible=True),
-            title=dict(text="Apple Watch — Hypnogram", font=dict(size=12), x=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font=dict(family="Inter, system-ui, sans-serif", size=11),
+            margin=dict(l=60, r=20, t=30, b=30),
+            barmode="overlay",
+            bargap=0,
+            bargroupgap=0,
+            legend=dict(orientation="h", yanchor="top", y=-0.05, xanchor="left", x=0),
         )
-        return fig
+        return fig, summary
 
     # ── Chart 2b: Oura Donut + metric badges ────────────────────────────────
 

@@ -2,6 +2,37 @@
 import pandas as pd
 from db.models import get_connection
 
+_OURA_PHASE = {"1": "Deep", "2": "Light", "3": "REM", "4": "Awake"}
+
+
+def get_oura_phases(date: str) -> pd.DataFrame:
+    """
+    Decode Oura's sleep_phase_5_min string into a DataFrame of 5-minute intervals.
+    Returns columns: start_time, end_time, stage, duration_sec.
+    """
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT bedtime_start, sleep_phase_5_min FROM oura_sleep WHERE date = ?", (date,)
+    ).fetchone()
+    conn.close()
+
+    if not row or not row["sleep_phase_5_min"] or not row["bedtime_start"]:
+        return pd.DataFrame()
+
+    start = pd.Timestamp(row["bedtime_start"])
+    phases = row["sleep_phase_5_min"]
+    records = []
+    for i, code in enumerate(phases):
+        seg_start = start + pd.Timedelta(minutes=i * 5)
+        seg_end   = seg_start + pd.Timedelta(minutes=5)
+        records.append({
+            "start_time":   seg_start,
+            "end_time":     seg_end,
+            "stage":        _OURA_PHASE.get(code, "Light"),
+            "duration_sec": 300,
+        })
+    return pd.DataFrame(records)
+
 
 def get_oura_range(start: str | None = None, end: str | None = None) -> pd.DataFrame:
     """Return Oura sleep records for a date range, ordered by date."""

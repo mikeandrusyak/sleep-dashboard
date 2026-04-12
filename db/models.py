@@ -15,19 +15,22 @@ def init_db():
     with conn:
         conn.executescript("""
             CREATE TABLE IF NOT EXISTS oura_sleep (
-                id          TEXT PRIMARY KEY,
-                date        TEXT NOT NULL,
-                score       INTEGER,
-                total_sec   INTEGER,
-                deep_sec    INTEGER,
-                rem_sec     INTEGER,
-                light_sec   INTEGER,
-                awake_sec   INTEGER,
-                efficiency  INTEGER,
-                hr_avg      REAL,
-                hrv_avg     REAL,
-                breath_avg  REAL,
-                created_at  TEXT DEFAULT (datetime('now'))
+                id              TEXT PRIMARY KEY,
+                date            TEXT NOT NULL,
+                score           INTEGER,
+                total_sec       INTEGER,
+                deep_sec        INTEGER,
+                rem_sec         INTEGER,
+                light_sec       INTEGER,
+                awake_sec       INTEGER,
+                efficiency      INTEGER,
+                hr_avg          REAL,
+                hrv_avg         REAL,
+                breath_avg      REAL,
+                bedtime_start   TEXT,
+                bedtime_end     TEXT,
+                sleep_phase_5_min TEXT,
+                created_at      TEXT DEFAULT (datetime('now'))
             );
 
             CREATE TABLE IF NOT EXISTS apple_sleep (
@@ -73,8 +76,41 @@ def init_db():
                 duration_sec INTEGER NOT NULL
             );
 
-            CREATE INDEX IF NOT EXISTS idx_stages_date ON apple_sleep_stages(date);
+            CREATE INDEX IF NOT EXISTS idx_stages_date    ON apple_sleep_stages(date);
             CREATE INDEX IF NOT EXISTS idx_apple_date     ON apple_sleep(date);
             CREATE INDEX IF NOT EXISTS idx_room_timestamp ON room_sensors(timestamp);
         """)
+
+    # ── Migrations for existing databases ────────────────────────────────────
+    _migrate(conn)
     conn.close()
+
+
+def _migrate(conn: sqlite3.Connection):
+    """Apply schema migrations safely (idempotent)."""
+    # Add Oura phase columns if missing
+    existing = {r[1] for r in conn.execute("PRAGMA table_info(oura_sleep)")}
+    for col, typ in [("bedtime_start", "TEXT"), ("bedtime_end", "TEXT"),
+                     ("sleep_phase_5_min", "TEXT")]:
+        if col not in existing:
+            conn.execute(f"ALTER TABLE oura_sleep ADD COLUMN {col} {typ}")
+    conn.commit()
+
+    # Remove duplicate Apple sleep stages (keep lowest id per group)
+    conn.execute("""
+        DELETE FROM apple_sleep_stages
+        WHERE id NOT IN (
+            SELECT MIN(id)
+            FROM apple_sleep_stages
+            GROUP BY date, start_time, stage
+        )
+    """)
+    conn.commit()
+
+    # Add UNIQUE index to prevent future duplicates
+    conn.execute("""
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_stages_unique
+        ON apple_sleep_stages(date, start_time, stage)
+    """)
+    conn.commit()
+

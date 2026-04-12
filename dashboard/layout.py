@@ -144,19 +144,21 @@ def create_layout() -> html.Div:
                                         ),
                                         dbc.CardBody(
                                             [
-                                                # Metric badges row
-                                                html.Div(id="oura-metrics", className="mb-2"),
-                                                # Apple hypnogram
+                                                # Apple sleep summary (TIME ASLEEP)
+                                                html.Div(id="apple-sleep-summary", className="mb-1"),
+                                                # Combined Oura + Apple somnogram
                                                 dcc.Graph(
                                                     id="chart-hypnogram",
                                                     config={"displayModeBar": False},
-                                                    style={"height": "200px"},
+                                                    style={"height": "380px"},
                                                 ),
+                                                # Oura metric badges
+                                                html.Div(id="oura-metrics", className="mt-1 mb-1"),
                                                 # Oura donut
                                                 dcc.Graph(
                                                     id="chart-oura-donut",
                                                     config={"displayModeBar": False},
-                                                    style={"height": "220px"},
+                                                    style={"height": "200px"},
                                                 ),
                                             ]
                                         ),
