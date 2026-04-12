@@ -21,16 +21,34 @@ def get_oura_phases(date: str) -> pd.DataFrame:
 
     start = pd.Timestamp(row["bedtime_start"])
     phases = row["sleep_phase_5_min"]
+
+    # Merge consecutive same-stage 5-min slots into continuous blocks
     records = []
-    for i, code in enumerate(phases):
-        seg_start = start + pd.Timedelta(minutes=i * 5)
-        seg_end   = seg_start + pd.Timedelta(minutes=5)
-        records.append({
-            "start_time":   seg_start,
-            "end_time":     seg_end,
-            "stage":        _OURA_PHASE.get(code, "Light"),
-            "duration_sec": 300,
-        })
+    block_start = start
+    block_stage = _OURA_PHASE.get(phases[0], "Light")
+    block_secs  = 300
+
+    for i, code in enumerate(phases[1:], start=1):
+        stage = _OURA_PHASE.get(code, "Light")
+        if stage == block_stage:
+            block_secs += 300
+        else:
+            records.append({
+                "start_time":   block_start,
+                "end_time":     block_start + pd.Timedelta(seconds=block_secs),
+                "stage":        block_stage,
+                "duration_sec": block_secs,
+            })
+            block_start = start + pd.Timedelta(minutes=i * 5)
+            block_stage = stage
+            block_secs  = 300
+
+    records.append({
+        "start_time":   block_start,
+        "end_time":     block_start + pd.Timedelta(seconds=block_secs),
+        "stage":        block_stage,
+        "duration_sec": block_secs,
+    })
     return pd.DataFrame(records)
 
 
