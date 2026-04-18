@@ -53,8 +53,11 @@ python -c "from collector.oura import sync_oura; sync_oura(days_back=7)"
 # ThingSpeak — last 60 min
 python -c "from collector.thingspeak import sync_thingspeak; sync_thingspeak(minutes_back=60)"
 
-# ThingSpeak — backfill last 24h
+# ThingSpeak — backfill last h
 python -c "from collector.thingspeak import sync_thingspeak; sync_thingspeak(minutes_back=1440)"
+
+# ThingSpeak — backfill last 7d
+python -c "from collector.thingspeak import sync_thingspeak; sync_thingspeak(minutes_back=10080)"
 ```
 
 Apple Watch data arrives automatically via the webhook (`POST /webhook/apple`) sent by **Health Auto Export** — no manual sync needed.
