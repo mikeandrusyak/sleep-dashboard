@@ -93,6 +93,14 @@ def get_oura_day(date: str) -> dict | None:
     return dict(row)
 
 
+def get_apple_day(date: str) -> dict | None:
+    """Return a single Apple sleep record as a dict, or None if not found."""
+    conn = get_connection()
+    row = conn.execute("SELECT * FROM apple_sleep WHERE date = ?", (date,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
 def get_apple_stages(date: str) -> pd.DataFrame:
     """
     Return Apple sleep stage segments for the sleep session associated with *date*

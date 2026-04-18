@@ -43,6 +43,7 @@ def init_db():
                 awake_sec       INTEGER,
                 hr_avg          REAL,
                 hrv_avg         REAL,
+                breath_avg      REAL,
                 created_at      TEXT DEFAULT (datetime('now'))
             );
 
@@ -94,6 +95,12 @@ def _migrate(conn: sqlite3.Connection):
                      ("sleep_phase_5_min", "TEXT")]:
         if col not in existing:
             conn.execute(f"ALTER TABLE oura_sleep ADD COLUMN {col} {typ}")
+    conn.commit()
+
+    # Add breath_avg to apple_sleep if missing
+    existing_apple = {r[1] for r in conn.execute("PRAGMA table_info(apple_sleep)")}
+    if "breath_avg" not in existing_apple:
+        conn.execute("ALTER TABLE apple_sleep ADD COLUMN breath_avg REAL")
     conn.commit()
 
     # Remove duplicate Apple sleep stages (keep lowest id per group)

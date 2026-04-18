@@ -7,6 +7,7 @@ from dash import Input, Output, State, callback, html, no_update
 from dashboard.queries import (
     get_apple_stages,
     get_apple_range,
+    get_apple_day,
     get_oura_day,
     get_oura_range,
     get_oura_phases,
@@ -203,6 +204,15 @@ def register_callbacks(app):
         if has_apple:
             asleep_sec   = apple_df.loc[apple_df["stage"] != "Awake", "duration_sec"].sum()
             duration_sec = (apple_df["end_time"].max() - apple_df["start_time"].min()).total_seconds()
+            apple_rec = get_apple_day(date_str)
+            badges = []
+            if apple_rec:
+                if apple_rec.get("hr_avg"):
+                    badges.append(_badge("HR", f"{apple_rec['hr_avg']:.0f} bpm", color="warning"))
+                if apple_rec.get("hrv_avg"):
+                    badges.append(_badge("HRV", f"{apple_rec['hrv_avg']:.0f} ms", color="info"))
+                if apple_rec.get("breath_avg"):
+                    badges.append(_badge("Breath", f"{apple_rec['breath_avg']:.1f}/m", color="light"))
             summary = dbc.Row([
                 dbc.Col([
                     html.Div("TIME ASLEEP", className="text-muted fw-semibold",
@@ -212,6 +222,7 @@ def register_callbacks(app):
                     html.Div(f"Total duration {_fmt_hm(duration_sec)}", className="text-muted",
                              style={"fontSize": "0.8rem"}),
                 ], width="auto"),
+                dbc.Col(dbc.Row(badges, className="g-1 mt-3"), width="auto") if badges else None,
             ], className="mb-2 ps-1")
 
         # ── Subplot layout ────────────────────────────────────────────────────

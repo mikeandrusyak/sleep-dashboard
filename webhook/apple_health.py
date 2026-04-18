@@ -120,6 +120,14 @@ def receive_apple_health():
                 if qty:
                     sleep_by_date[d]["hrv_avg"] = float(qty)
 
+            elif name == "respiratory_rate":
+                qty = entry.get("qty") or entry.get("avg")
+                if qty:
+                    prev = sleep_by_date[d].get("_breath_sum", 0)
+                    count = sleep_by_date[d].get("_breath_count", 0)
+                    sleep_by_date[d]["_breath_sum"] = prev + float(qty)
+                    sleep_by_date[d]["_breath_count"] = count + 1
+
     conn = get_connection()
     inserted = 0
     with conn:
@@ -134,11 +142,15 @@ def receive_apple_health():
                 )
             if not vals.get("total_sec"):
                 continue
+            # Compute average breathing rate from accumulated samples
+            breath_avg = None
+            if vals.get("_breath_count"):
+                breath_avg = round(vals["_breath_sum"] / vals["_breath_count"], 1)
             row_id = f"apple_{day}"
             conn.execute("""
                 INSERT OR REPLACE INTO apple_sleep
-                    (id, date, total_sec, deep_sec, rem_sec, light_sec, awake_sec, hr_avg, hrv_avg)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (id, date, total_sec, deep_sec, rem_sec, light_sec, awake_sec, hr_avg, hrv_avg, breath_avg)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 row_id, day,
                 vals.get("total_sec"),
@@ -148,6 +160,7 @@ def receive_apple_health():
                 vals.get("awake_sec"),
                 vals.get("hr_avg"),
                 vals.get("hrv_avg"),
+                breath_avg,
             ))
             inserted += 1
 
