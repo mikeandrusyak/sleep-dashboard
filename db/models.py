@@ -121,3 +121,21 @@ def _migrate(conn: sqlite3.Connection):
     """)
     conn.commit()
 
+    # Remove duplicate room_sensors (keep lowest id per timestamp)
+    conn.execute("""
+        DELETE FROM room_sensors
+        WHERE id NOT IN (
+            SELECT MIN(id)
+            FROM room_sensors
+            GROUP BY timestamp
+        )
+    """)
+    conn.commit()
+
+    # Add UNIQUE index to prevent future duplicates in room_sensors
+    conn.execute("""
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_room_sensors_unique
+        ON room_sensors(timestamp)
+    """)
+    conn.commit()
+

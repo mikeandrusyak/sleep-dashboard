@@ -60,19 +60,38 @@ def save_thingspeak(feeds: list):
 
 def sync_thingspeak(minutes_back: int = 35):
     now = datetime.utcnow()
-    start = (now - timedelta(minutes=minutes_back)).strftime("%Y-%m-%d %H:%M:%S")
-    end = now.strftime("%Y-%m-%d %H:%M:%S")
-    logger.info("Syncing ThingSpeak %s → %s", start, end)
+    end_dt = now
+    start_dt = now - timedelta(minutes=minutes_back)
+    
+    logger.info("Syncing ThingSpeak %s → %s", start_dt.strftime("%Y-%m-%d %H:%M:%S"), end_dt.strftime("%Y-%m-%d %H:%M:%S"))
     conn = get_connection()
+    
     try:
-        feeds = fetch_thingspeak(start, end)
-        n = save_thingspeak(feeds)
+        total_inserted = 0
+        current_start = start_dt
+        
+        # Batch in 12-hour increments to avoid hitting the 8000 results limit
+        batch_size = timedelta(hours=12)
+        
+        while current_start < end_dt:
+            current_end = min(current_start + batch_size, end_dt)
+            
+            start_str = current_start.strftime("%Y-%m-%d %H:%M:%S")
+            end_str = current_end.strftime("%Y-%m-%d %H:%M:%S")
+            
+            feeds = fetch_thingspeak(start_str, end_str)
+            if feeds:
+                inserted = save_thingspeak(feeds)
+                total_inserted += inserted
+                
+            current_start = current_end
+
         with conn:
             conn.execute(
                 "INSERT INTO sync_log (source, status, message) VALUES (?, ?, ?)",
-                ("thingspeak", "ok", f"Inserted {n} readings")
+                ("thingspeak", "ok", f"Inserted {total_inserted} readings")
             )
-        logger.info("ThingSpeak sync done: %d readings", n)
+        logger.info("ThingSpeak sync done: %d readings", total_inserted)
     except Exception as exc:
         with conn:
             conn.execute(
