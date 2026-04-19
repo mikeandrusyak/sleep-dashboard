@@ -183,6 +183,41 @@ def get_available_dates() -> list[str]:
     return dates
 
 
+def get_correlations(user: str = "mykhailo") -> pd.DataFrame:
+    """Return aggregated data for scatter plots (Room avg vs Sleep metrics)."""
+    conn = get_connection()
+    table = "oura_sleep" if user == "mykhailo" else "apple_sleep"
+    score_col = "s.score," if user == "mykhailo" else "NULL as score,"
+    
+    query = f"""
+    WITH nightly_room AS (
+        SELECT 
+            date(timestamp, 'localtime') as day,
+            avg(co2) as avg_co2,
+            avg(temperature) as avg_temp,
+            avg(humidity) as avg_humidity
+        FROM room_sensors
+        WHERE time(timestamp, 'localtime') >= '22:00:00' 
+           OR time(timestamp, 'localtime') <= '08:00:00'
+        GROUP BY day
+    )
+    SELECT 
+        s.date,
+        {score_col}
+        s.total_sec,
+        s.deep_sec,
+        r.avg_co2,
+        r.avg_temp,
+        r.avg_humidity
+    FROM {table} s
+    JOIN nightly_room r ON s.date = r.day
+    ORDER BY s.date
+    """
+    df = pd.read_sql_query(query, conn)
+    conn.close()
+    return df
+
+
 def _date_where(col: str, start: str | None, end: str | None) -> tuple[str, list]:
     clauses, params = [], []
     if start:

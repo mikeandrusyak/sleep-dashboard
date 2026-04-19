@@ -3,7 +3,8 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import dash_bootstrap_components as dbc
-from dash import Input, Output, State, callback, html, no_update
+from dash import Input, Output, html, no_update, callback
+from datetime import datetime, timedelta
 from dashboard.queries import (
     get_apple_stages,
     get_apple_range,
@@ -12,17 +13,11 @@ from dashboard.queries import (
     get_oura_range,
     get_oura_phases,
     get_room_night,
+    get_correlations
 )
-from dashboard.layout import APPLE_COLOR, OURA_COLOR
+from dashboard.layout import STAGE_COLORS, OURA_COLOR, APPLE_COLOR
 
-# ── helpers ───────────────────────────────────────────────────────────────────
-
-def _fmt_hm(seconds: int | float | None) -> str:
-    if seconds is None:
-        return "—"
-    h, m = divmod(int(seconds) // 60, 60)
-    return f"{h}h {m:02d}m"
-
+# ── Helpers ──────────────────────────────────────────────────────────────────
 
 def _empty_fig(msg: str = "No data") -> go.Figure:
     fig = go.Figure()
@@ -32,310 +27,231 @@ def _empty_fig(msg: str = "No data") -> go.Figure:
                       xaxis=dict(visible=False), yaxis=dict(visible=False), margin=dict(l=0,r=0,t=0,b=0))
     return fig
 
-
 def _base_layout(**kwargs) -> dict:
     return dict(
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Inter, system-ui, sans-serif", size=12),
-        margin=kwargs.pop("margin", dict(l=40, r=20, t=20, b=40)),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+        font=dict(family="Inter, system-ui, sans-serif", size=11),
         **kwargs,
     )
 
-
-# ── Chart 1: timeline ─────────────────────────────────────────────────────────
-
 def register_callbacks(app):
 
+    # 1. Update 30-Day Overview & Monthly Stats
     @app.callback(
-        Output("chart-timeline", "figure"),
-        Input("date-from", "date"),
-        Input("date-to", "date"),
+        Output("chart-monthly-bars", "figure"),
+        Output("stat-avg-duration", "children"),
+        Output("stat-avg-hr", "children"),
+        Output("stat-avg-score", "children"),
+        Output("stat-score-label", "children"),
+        Output("overview-title", "children"),
+        Input("user-toggle", "value"),
     )
-    def update_timeline(date_from, date_to):
-        oura = get_oura_range(date_from, date_to)
-        apple = get_apple_range(date_from, date_to)
+    def update_overview(user):
+        end_date = datetime.now().strftime("%Y-%m-%d")
+        start_date = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
+        
+        if user == "mykhailo":
+            df = get_oura_range(start_date, end_date)
+            title = "30-Day Sleep Duration (Oura)"
+            score_label = "Avg Oura Score"
+        else:
+            df = get_apple_range(start_date, end_date)
+            title = "30-Day Sleep Duration (Apple Health)"
+            score_label = "Days with Data"
+
+        if df.empty:
+            return _empty_fig("No data for the last 30 days"), "--", "--", "--", score_label, title
+
+        # Color scale based on duration (hours)
+        def get_color(h):
+            if h < 5: return "#d73027"  # Red
+            if h < 6: return "#f46d43"  # Orange-Red
+            if h < 7: return "#fdae61"  # Orange
+            if h < 8: return "#a6d96a"  # Light Green
+            return "#1a9850"            # Green
 
         fig = go.Figure()
-
-        if not oura.empty:
-            fig.add_trace(go.Bar(
-                name="Oura sleep",
-                x=oura["date"],
-                y=oura["total_sec_h"],
-                marker_color=OURA_COLOR,
-                opacity=0.85,
-                yaxis="y1",
-                customdata=oura[["total_sec", "score"]].values,
-                hovertemplate=(
-                    "<b>%{x|%d %b}</b><br>"
-                    "Sleep: %{customdata[0]:.0f}s (%{y:.1f}h)<br>"
-                    "Score: %{customdata[1]}<extra>Oura</extra>"
-                ),
-            ))
-            fig.add_trace(go.Scatter(
-                name="Oura score",
-                x=oura["date"],
-                y=oura["score"],
-                mode="lines+markers",
-                line=dict(color=OURA_COLOR, width=2, dash="dot"),
-                marker=dict(size=6),
-                yaxis="y2",
-                hovertemplate="Score: <b>%{y}</b><extra>Oura score</extra>",
-            ))
-
-        if not apple.empty:
-            fig.add_trace(go.Bar(
-                name="Apple sleep",
-                x=apple["date"],
-                y=apple["total_sec_h"],
-                marker_color=APPLE_COLOR,
-                opacity=0.85,
-                yaxis="y1",
-                customdata=apple["total_sec"].values,
-                hovertemplate=(
-                    "<b>%{x|%d %b}</b><br>"
-                    "Sleep: %{customdata:.0f}s (%{y:.1f}h)<extra>Apple</extra>"
-                ),
-            ))
+        fig.add_trace(go.Bar(
+            x=df["date"],
+            y=df["total_sec_h"],
+            marker_color=[get_color(h) for h in df["total_sec_h"]],
+            hovertemplate="<b>%{x|%a, %d %b}</b><br>Duration: %{y:.1f}h<extra></extra>",
+            marker_line_width=0,
+        ))
 
         fig.update_layout(
-            **_base_layout(),
-            barmode="group",
-            yaxis=dict(title="Sleep (h)", gridcolor="#eee", zeroline=False),
-            yaxis2=dict(
-                title="Oura Score",
-                overlaying="y",
-                side="right",
-                range=[40, 100],
-                showgrid=False,
-            ),
-            xaxis=dict(gridcolor="#eee"),
+            **_base_layout(margin=dict(l=40, r=10, t=10, b=40)),
+            xaxis=dict(tickformat="%d %b", gridcolor="#f5f5f5", dtick="D1"),
+            yaxis=dict(title="Hours", gridcolor="#f5f5f5", zeroline=False),
             clickmode="event+select",
         )
-        return fig
 
-    # ── Store: capture clicked date from timeline ───────────────────────────
+        # Calculate averages
+        avg_duration = df["total_sec_h"].mean()
+        avg_hr = df["hr_avg"].dropna().mean() if "hr_avg" in df.columns else 0
+        
+        if user == "mykhailo":
+            avg_score = df["score"].dropna().mean()
+            score_val = f"{avg_score:.0f}" if not pd.isna(avg_score) else "--"
+        else:
+            score_val = str(len(df))
 
+        return fig, f"{avg_duration:.1f}h", f"{avg_hr:.0f} bpm" if avg_hr > 0 else "--", score_val, score_label, title
+
+    # 2. Capture clicked date
     @app.callback(
-        Output("selected-date", "data"),
-        Input("chart-timeline", "clickData"),
-        prevent_initial_call=True,
+        Output("selected-date-store", "data"),
+        Input("chart-monthly-bars", "clickData"),
     )
     def capture_click(click_data):
         if not click_data:
             return no_update
-        point = click_data["points"][0]
-        raw = point.get("x", "")
-        # Plotly returns ISO datetime string; keep only the date part
-        return str(raw)[:10]
+        return click_data["points"][0]["x"]
 
-    # ── Night label ─────────────────────────────────────────────────────────
-
+    # 3. Update Nightly Detail Synchronized Timeline
     @app.callback(
-        Output("selected-night-label", "children"),
-        Input("selected-date", "data"),
+        Output("chart-nightly-detail", "figure"),
+        Output("detail-title", "children"),
+        Output("night-badges", "children"),
+        Input("selected-date-store", "data"),
+        Input("user-toggle", "value"),
     )
-    def update_night_label(date_str):
+    def update_night_detail(date_str, user):
         if not date_str:
-            return "← Click a bar above to explore a specific night"
-        from datetime import date as dt_date
-        d = dt_date.fromisoformat(date_str)
-        return f"Night of {d.strftime('%A, %d %B %Y')}"
+            return _empty_fig("Click a bar above to see night details"), "Nightly Timeline", []
 
-    # ── Shared somnogram helpers ─────────────────────────────────────────────
-    _STAGE_LEVEL = {"Deep": 1, "Light": 2, "REM": 3, "Awake": 4}
-    _STAGE_COLOR = {"Deep": "#1565C0", "Light": "#42A5F5", "REM": "#7E57C2", "Awake": "#BDBDBD"}
-    _STAGE_ORDER = ["Deep", "Light", "REM", "Awake"]
+        # Fetch data
+        if user == "mykhailo":
+            stages_df = get_oura_phases(date_str)
+            summary = get_oura_day(date_str)
+        else:
+            stages_df = get_apple_stages(date_str)
+            summary = get_apple_day(date_str)
+        
+        room_df = get_room_night(date_str)
+        
+        if stages_df.empty:
+            return _empty_fig(f"No sleep data for {date_str}"), f"Timeline: {date_str}", []
 
-    def _add_somnogram_traces(fig, df, row, added_to_legend):
-        """Add vertical bar somnogram traces from a DataFrame with start_time/end_time/stage."""
-        for stage in _STAGE_ORDER:
-            subset = df[df["stage"] == stage]
-            if subset.empty:
-                continue
-            level = _STAGE_LEVEL[stage]
-            color = _STAGE_COLOR[stage]
-            mid = subset["start_time"] + pd.to_timedelta(subset["duration_sec"] / 2, unit="s")
-            fig.add_trace(go.Bar(
-                name=stage,
-                legendgroup=stage,
-                showlegend=(stage not in added_to_legend),
-                x=mid,
-                y=[level] * len(subset),
-                width=subset["duration_sec"].values * 1000,
-                marker_color=color,
-                base=0,
-                customdata=list(zip(
-                    subset["start_time"].dt.strftime("%H:%M"),
-                    subset["end_time"].dt.strftime("%H:%M"),
-                    (subset["duration_sec"] // 60).astype(int),
-                )),
-                hovertemplate=(
-                    f"<b>{stage}</b><br>"
-                    "%{customdata[0]} – %{customdata[1]}<br>"
-                    "%{customdata[2]} min<extra></extra>"
-                ),
-            ), row=row, col=1)
-            added_to_legend.add(stage)
-
-    # ── Chart 2: Combined Oura + Apple somnogram ─────────────────────────────
-
-    @app.callback(
-        Output("chart-hypnogram", "figure"),
-        Output("apple-sleep-summary", "children"),
-        Input("selected-date", "data"),
-    )
-    def update_hypnogram(date_str):
-        if not date_str:
-            return _empty_fig("Select a night above"), []
-
-        oura_df  = get_oura_phases(date_str)
-        apple_df = get_apple_stages(date_str)
-        has_oura  = not oura_df.empty
-        has_apple = not apple_df.empty
-
-        if not has_oura and not has_apple:
-            return _empty_fig("No sleep stage data for this night"), []
-
-        # ── Apple metrics header ──────────────────────────────────────────────
-        summary = []
-        if has_apple:
-            asleep_sec   = apple_df.loc[apple_df["stage"] != "Awake", "duration_sec"].sum()
-            duration_sec = (apple_df["end_time"].max() - apple_df["start_time"].min()).total_seconds()
-            apple_rec = get_apple_day(date_str)
-            badges = []
-            if apple_rec:
-                if apple_rec.get("hr_avg"):
-                    badges.append(_badge("HR", f"{apple_rec['hr_avg']:.0f} bpm", color="warning"))
-                if apple_rec.get("hrv_avg"):
-                    badges.append(_badge("HRV", f"{apple_rec['hrv_avg']:.0f} ms", color="info"))
-                if apple_rec.get("breath_avg"):
-                    badges.append(_badge("Breath", f"{apple_rec['breath_avg']:.1f}/m", color="light"))
-            summary = dbc.Row([
-                dbc.Col([
-                    html.Div("TIME ASLEEP", className="text-muted fw-semibold",
-                             style={"fontSize": "0.7rem", "letterSpacing": "0.05em"}),
-                    html.Div(_fmt_hm(asleep_sec), className="fw-bold",
-                             style={"fontSize": "1.6rem", "lineHeight": "1.2"}),
-                    html.Div(f"Total duration {_fmt_hm(duration_sec)}", className="text-muted",
-                             style={"fontSize": "0.8rem"}),
-                ], width="auto"),
-                dbc.Col(dbc.Row(badges, className="g-1 mt-3"), width="auto") if badges else None,
-            ], className="mb-2 ps-1")
-
-        # ── Subplot layout ────────────────────────────────────────────────────
-        rows    = [r for r, flag in [("Oura", has_oura), ("Apple", has_apple)] if flag]
-        n_rows  = len(rows)
-        ytitles = {"Oura": "Oura Ring", "Apple": "Apple Watch"}
-
+        # Subplots configuration (D3 Style: Synchronized Tracks)
+        has_room = not room_df.empty
+        n_rows = 4 if has_room else 1
+        row_heights = [0.4, 0.2, 0.2, 0.2] if has_room else [1.0]
+        
         fig = make_subplots(
             rows=n_rows, cols=1,
             shared_xaxes=True,
-            row_heights=[1 / n_rows] * n_rows,
-            vertical_spacing=0.08,
-            subplot_titles=[ytitles[r] for r in rows],
+            vertical_spacing=0.04,
+            row_heights=row_heights,
+            subplot_titles=["Sleep Phases", "CO2 (ppm)", "Temperature (°C)", "Sound"] if has_room else ["Sleep Phases"]
         )
 
-        _YTICK = dict(
+        # Track 1: Hypnogram (Stages)
+        _LEVELS = {"Deep": 1, "Light": 2, "REM": 3, "Awake": 4}
+        for stage, color in STAGE_COLORS.items():
+            subset = stages_df[stages_df["stage"] == stage]
+            if subset.empty: continue
+            
+            # Draw as horizontal bars (blocks)
+            mid = subset["start_time"] + pd.to_timedelta(subset["duration_sec"] / 2, unit="s")
+            fig.add_trace(go.Bar(
+                name=stage,
+                x=mid,
+                y=[_LEVELS.get(stage, 1)] * len(subset),
+                width=subset["duration_sec"].values * 1000,
+                marker_color=color,
+                marker_line_width=0,
+                hovertemplate=f"<b>{stage}</b><br>%{{x|%H:%M}} (%{{customdata}}m)<extra></extra>",
+                customdata=(subset["duration_sec"]/60).astype(int),
+                legendgroup="stages"
+            ), row=1, col=1)
+
+        fig.update_yaxes(
             tickmode="array",
             tickvals=[1, 2, 3, 4],
             ticktext=["Deep", "Light", "REM", "Awake"],
-            range=[0, 5],
-            gridcolor="#eee",
+            range=[0.5, 4.5],
+            gridcolor="#f0f0f0",
+            row=1, col=1
         )
 
-        added_to_legend: set = set()
-        for idx, source in enumerate(rows, start=1):
-            df = oura_df if source == "Oura" else apple_df
-            _add_somnogram_traces(fig, df, row=idx, added_to_legend=added_to_legend)
-            fig.update_yaxes(**_YTICK, row=idx, col=1)
-            fig.update_xaxes(type="date", tickformat="%H:%M", gridcolor="#eee", row=idx, col=1)
+        # Track 2-4: Room Sensors
+        if has_room:
+            # CO2 Track
+            fig.add_trace(go.Scatter(
+                x=room_df["timestamp"], y=room_df["co2"],
+                name="CO2", line=dict(color="#4A90D9", width=2),
+                fill='tozeroy', fillcolor='rgba(74, 144, 217, 0.1)',
+                hovertemplate="%{y:.0f} ppm<extra></extra>"
+            ), row=2, col=1)
+            
+            # Temp Track
+            fig.add_trace(go.Scatter(
+                x=room_df["timestamp"], y=room_df["temperature"],
+                name="Temp", line=dict(color="#E87AA0", width=2),
+                hovertemplate="%{y:.1f} °C<extra></extra>"
+            ), row=3, col=1)
+            
+            # Sound Track
+            fig.add_trace(go.Scatter(
+                x=room_df["timestamp"], y=room_df["sound"],
+                name="Sound", line=dict(color="#9B59B6", width=2),
+                hovertemplate="%{y:.1f}<extra></extra>"
+            ), row=4, col=1)
 
+        fig.update_xaxes(tickformat="%H:%M", gridcolor="#f0f0f0", showgrid=True)
+        fig.update_yaxes(gridcolor="#f0f0f0", showgrid=True)
+        
         fig.update_layout(
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            font=dict(family="Inter, system-ui, sans-serif", size=11),
-            margin=dict(l=60, r=20, t=30, b=30),
+            **_base_layout(margin=dict(l=60, r=20, t=30, b=20)),
             barmode="overlay",
             bargap=0,
-            bargroupgap=0,
-            legend=dict(orientation="h", yanchor="top", y=-0.05, xanchor="left", x=0),
-        )
-        return fig, summary
-
-    # ── Oura metric badges ───────────────────────────────────────────────────
-
-    @app.callback(
-        Output("oura-metrics", "children"),
-        Input("selected-date", "data"),
-    )
-    def update_oura_detail(date_str):
-        if not date_str:
-            return []
-
-        rec = get_oura_day(date_str)
-        if not rec:
-            return []
-
-        return dbc.Row(
-            [
-                _badge("Score", rec.get("score"), color="primary"),
-                _badge("Efficiency", f"{rec.get('efficiency')}%", color="success"),
-                _badge("Total", _fmt_hm(rec.get("total_sec")), color="secondary"),
-                _badge("HRV", f"{rec.get('hrv_avg'):.0f} ms" if rec.get("hrv_avg") else "—", color="info"),
-                _badge("HR", f"{rec.get('hr_avg'):.0f} bpm" if rec.get("hr_avg") else "—", color="warning"),
-                _badge("Breath", f"{rec.get('breath_avg'):.1f}/m" if rec.get("breath_avg") else "—", color="light"),
-            ],
-            className="g-1",
+            showlegend=False
         )
 
-    # ── Chart 3: Room sensors ────────────────────────────────────────────────
+        # Badges for the selected night
+        badges = []
+        if summary:
+            dur_h = (summary.get('total_sec', 0) / 3600)
+            badges.append(dbc.Badge(f"Duration: {dur_h:.1f}h", color="info", className="ms-2"))
+            if user == "mykhailo" and summary.get('score'):
+                badges.append(dbc.Badge(f"Score: {summary['score']}", color="primary", className="ms-2"))
+            if summary.get('hr_avg'):
+                badges.append(dbc.Badge(f"HR: {summary['hr_avg']:.0f} bpm", color="warning", className="ms-2"))
 
+        return fig, f"Timeline: {date_str}", badges
+
+    # 4. Correlation Scatter Plot
     @app.callback(
-        Output("chart-room", "figure"),
-        Input("selected-date", "data"),
+        Output("chart-correlation", "figure"),
+        Input("user-toggle", "value"),
     )
-    def update_room(date_str):
-        if not date_str:
-            return _empty_fig("Select a night above")
-
-        df = get_room_night(date_str)
+    def update_correlation(user):
+        df = get_correlations(user)
         if df.empty:
-            return _empty_fig("🏠 Room sensor data not yet available\n(ThingSpeak sync pending)")
-
+            return _empty_fig("No correlation data")
+        
         fig = go.Figure()
-        traces = [
-            ("temperature", "Temperature (°C)", "#E74C3C"),
-            ("co2",         "CO₂ (ppm)",         "#2ECC71"),
-            ("humidity",    "Humidity (%)",        "#3498DB"),
-        ]
-        for col, label, color in traces:
-            if col in df.columns and df[col].notna().any():
-                fig.add_trace(go.Scatter(
-                    x=df["timestamp"], y=df[col],
-                    name=label,
-                    mode="lines",
-                    line=dict(color=color, width=2),
-                    hovertemplate=f"{label}: <b>%{{y:.1f}}</b> @ %{{x|%H:%M}}<extra></extra>",
-                ))
-
+        color = OURA_COLOR if user == "mykhailo" else APPLE_COLOR
+        
+        fig.add_trace(go.Scatter(
+            x=df["avg_co2"],
+            y=df["deep_sec"] / 3600,
+            mode="markers",
+            marker=dict(
+                size=12,
+                color=color,
+                opacity=0.7,
+                line=dict(width=1, color="white")
+            ),
+            text=df["date"],
+            hovertemplate="<b>%{text}</b><br>Avg CO2: %{x:.0f} ppm<br>Deep Sleep: %{y:.1f}h<extra></extra>"
+        ))
+        
         fig.update_layout(
-            **_base_layout(),
-            xaxis=dict(tickformat="%H:%M", gridcolor="#eee", title="Time"),
-            yaxis=dict(gridcolor="#eee"),
-            title=dict(text="Bedroom conditions during sleep", font=dict(size=12), x=0),
+            **_base_layout(margin=dict(l=50, r=20, t=20, b=50)),
+            xaxis=dict(title="Average Nightly CO2 (ppm)", gridcolor="#f5f5f5"),
+            yaxis=dict(title="Deep Sleep (hours)", gridcolor="#f5f5f5"),
         )
         return fig
-
-
-def _badge(label: str, value, color: str = "secondary") -> dbc.Col:
-    return dbc.Col(
-        dbc.Badge(
-            [html.Small(f"{label} ", className="text-white-50"), html.Strong(str(value) if value is not None else "—")],
-            color=color,
-            className="px-2 py-1",
-        ),
-        width="auto",
-    )
