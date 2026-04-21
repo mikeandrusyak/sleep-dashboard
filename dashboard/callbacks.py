@@ -37,7 +37,7 @@ def _base_layout(**kwargs) -> dict:
 
 def register_callbacks(app):
 
-    # 1. Update 30-Day Overview & Monthly Stats
+    # 1. Update 30-Day Overview & Monthly Stats (with bar highlighting)
     @app.callback(
         Output("chart-monthly-bars", "figure"),
         Output("stat-avg-duration", "children"),
@@ -46,11 +46,17 @@ def register_callbacks(app):
         Output("stat-score-label", "children"),
         Output("overview-title", "children"),
         Input("user-toggle", "value"),
+        Input("selected-date-store", "data"),
     )
-    def update_overview(user):
+    def update_overview(user, date_str):
+        from dash import ctx
+        # Clear selection when user switches
+        if ctx.triggered_id == "user-toggle":
+            date_str = None
+
         end_date = datetime.now().strftime("%Y-%m-%d")
         start_date = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
-        
+
         if user == "mykhailo":
             df = get_oura_range(start_date, end_date)
             title = "30-Day Sleep Duration (Oura)"
@@ -63,34 +69,39 @@ def register_callbacks(app):
         if df.empty:
             return _empty_fig("No data for the last 30 days"), "--", "--", "--", score_label, title
 
-        # Color scale based on duration (hours)
         def get_color(h):
-            if h < 5: return "#d73027"  # Red
-            if h < 6: return "#f46d43"  # Orange-Red
-            if h < 7: return "#fdae61"  # Orange
-            if h < 8: return "#a6d96a"  # Light Green
-            return "#1a9850"            # Green
+            if h < 5: return "#d73027"
+            if h < 6: return "#f46d43"
+            if h < 7: return "#fdae61"
+            if h < 8: return "#a6d96a"
+            return "#1a9850"
+
+        selected = pd.Timestamp(date_str).date() if date_str else None
+        dates = pd.to_datetime(df["date"]).dt.date
+        opacities = [1.0 if (selected is None or d == selected) else 0.3 for d in dates]
+        line_widths = [2 if (selected is not None and d == selected) else 0 for d in dates]
 
         fig = go.Figure()
         fig.add_trace(go.Bar(
             x=df["date"],
             y=df["total_sec_h"],
             marker_color=[get_color(h) for h in df["total_sec_h"]],
+            marker_opacity=opacities,
+            marker_line_color="#333",
+            marker_line_width=line_widths,
             hovertemplate="<b>%{x|%a, %d %b}</b><br>Duration: %{y:.1f}h<extra></extra>",
-            marker_line_width=0,
         ))
 
         fig.update_layout(
             **_base_layout(margin=dict(l=40, r=10, t=10, b=40)),
             xaxis=dict(tickformat="%d %b", gridcolor="#f5f5f5", dtick="D1"),
             yaxis=dict(title="Hours", gridcolor="#f5f5f5", zeroline=False),
-            clickmode="event+select",
+            clickmode="event",
         )
 
-        # Calculate averages
         avg_duration = df["total_sec_h"].mean()
         avg_hr = df["hr_avg"].dropna().mean() if "hr_avg" in df.columns else 0
-        
+
         if user == "mykhailo":
             avg_score = df["score"].dropna().mean()
             score_val = f"{avg_score:.0f}" if not pd.isna(avg_score) else "--"
