@@ -64,14 +64,36 @@ def create_layout() -> html.Div:
 
             dbc.Container(
                 [
-                    # ── Row 1: 30-Day Overview & Stats ──────────────────────────
+                    # ── Row 1: 30-Day Overview & CO2 Correlation ────────────────
                     dbc.Row(
                         [
                             dbc.Col(
                                 dbc.Card(
                                     [
                                         dbc.CardHeader(
-                                            html.H6("30-Day Sleep Duration", id="overview-title", className="mb-0 fw-bold")
+                                            html.Div(
+                                                [
+                                                    html.H6("30-Day Sleep Duration", id="overview-title", className="mb-0 fw-bold"),
+                                                    html.Div(
+                                                        [
+                                                            html.Div([
+                                                                html.Span("Avg:", className="text-muted small me-1"),
+                                                                html.Span("--", id="stat-avg-duration", className="fw-bold text-primary small me-3"),
+                                                            ]),
+                                                            html.Div([
+                                                                html.Span("HR:", className="text-muted small me-1"),
+                                                                html.Span("--", id="stat-avg-hr", className="fw-bold text-warning small me-3"),
+                                                            ]),
+                                                            html.Div([
+                                                                html.Span(id="stat-score-label", children="Score:", className="text-muted small me-1"),
+                                                                html.Span("--", id="stat-avg-score", className="fw-bold text-success small"),
+                                                            ]),
+                                                        ],
+                                                        className="d-flex align-items-center",
+                                                    ),
+                                                ],
+                                                className="d-flex justify-content-between align-items-center",
+                                            )
                                         ),
                                         dbc.CardBody(
                                             dcc.Graph(
@@ -89,23 +111,19 @@ def create_layout() -> html.Div:
                             dbc.Col(
                                 dbc.Card(
                                     [
-                                        dbc.CardHeader(html.H6("Monthly Average", className="mb-0 fw-bold")),
+                                        dbc.CardHeader(html.H6("CO₂ vs. Deep Sleep", className="mb-0 fw-bold")),
                                         dbc.CardBody(
                                             [
-                                                html.Div([
-                                                    html.Label("Duration", className="text-muted small d-block"),
-                                                    html.H3("--", id="stat-avg-duration", className="fw-bold text-primary"),
-                                                ], className="mb-3"),
-                                                html.Div([
-                                                    html.Label("Heart Rate", className="text-muted small d-block"),
-                                                    html.H3("--", id="stat-avg-hr", className="fw-bold text-warning"),
-                                                ], className="mb-3"),
-                                                html.Div([
-                                                    html.Label("Score / Days", id="stat-score-label", className="text-muted small d-block"),
-                                                    html.H3("--", id="stat-avg-score", className="fw-bold text-success"),
-                                                ]),
-                                            ],
-                                            className="text-center py-3"
+                                                dcc.Graph(
+                                                    id="chart-correlation",
+                                                    config={"displayModeBar": False},
+                                                    style={"height": "280px"},
+                                                ),
+                                                html.Div(
+                                                    "Кожна точка — одна ніч.",
+                                                    className="mt-1 text-muted small text-center"
+                                                ),
+                                            ]
                                         ),
                                     ],
                                     className="shadow-sm h-100",
@@ -145,34 +163,6 @@ def create_layout() -> html.Div:
                         ]
                     ),
 
-                    # ── Row 3: Correlation Scatter Plot ─────────────────────────
-                    dbc.Row(
-                        [
-                            dbc.Col(
-                                dbc.Card(
-                                    [
-                                        dbc.CardHeader(html.H6("Environmental Impact: CO2 vs. Deep Sleep", className="mb-0 fw-bold")),
-                                        dbc.CardBody(
-                                            [
-                                                dcc.Graph(
-                                                    id="chart-correlation",
-                                                    config={"displayModeBar": False},
-                                                    style={"height": "350px"},
-                                                ),
-                                                html.Div(
-                                                    "Each dot represents one night. Horizontal axis is average CO2, vertical is deep sleep duration.",
-                                                    className="mt-2 text-muted small text-center"
-                                                )
-                                            ]
-                                        ),
-                                    ],
-                                    className="shadow-sm",
-                                ),
-                                lg=6,
-                                className="mx-auto mb-4",
-                            ),
-                        ]
-                    ),
                 ],
                 fluid=True,
                 className="px-4 pb-4"
