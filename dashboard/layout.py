@@ -135,6 +135,38 @@ def create_layout() -> html.Div:
                         className="g-4",
                     ),
 
+                    # ── Row 1.5: Environment ↔ Sleep Correlation Heatmap ────────
+                    dbc.Row(
+                        [
+                            dbc.Col(
+                                dbc.Card(
+                                    [
+                                        dbc.CardHeader(
+                                            html.Div(
+                                                [
+                                                    html.H6("Environment ↔ Sleep Correlation Matrix", className="mb-0 fw-bold"),
+                                                    html.Span("Pearson r — яка умова кімнати найбільше впливає на сон?",
+                                                              className="text-muted small"),
+                                                ],
+                                                className="d-flex justify-content-between align-items-center"
+                                            )
+                                        ),
+                                        dbc.CardBody(
+                                            dcc.Graph(
+                                                id="chart-corr-heatmap",
+                                                config={"displayModeBar": False},
+                                                style={"height": "260px"},
+                                            )
+                                        ),
+                                    ],
+                                    className="shadow-sm",
+                                ),
+                                width=12,
+                                className="mb-4",
+                            ),
+                        ]
+                    ),
+
                     # ── Row 2: Nightly Timeline (The Big Sync Graph) ─────────────
                     dbc.Row(
                         [

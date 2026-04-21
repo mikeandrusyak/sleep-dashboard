@@ -158,7 +158,7 @@ def get_room_night(date: str) -> pd.DataFrame:
     conn = get_connection()
     df = pd.read_sql_query(
         """
-        SELECT timestamp, co2, temperature, humidity, light
+        SELECT timestamp, co2, temperature, humidity, light, sound
         FROM room_sensors
         WHERE datetime(timestamp) >= date(?, '-1 day') || ' 20:00:00'
           AND datetime(timestamp) <= ? || ' 10:00:00'
@@ -184,31 +184,36 @@ def get_available_dates() -> list[str]:
 
 
 def get_correlations(user: str = "mykhailo") -> pd.DataFrame:
-    """Return aggregated data for scatter plots (Room avg vs Sleep metrics)."""
+    """Return aggregated data for correlation analysis (room avg vs sleep metrics)."""
     conn = get_connection()
     table = "oura_sleep" if user == "mykhailo" else "apple_sleep"
     score_col = "s.score," if user == "mykhailo" else "NULL as score,"
-    
+
     query = f"""
     WITH nightly_room AS (
-        SELECT 
+        SELECT
             date(timestamp, 'localtime') as day,
-            avg(co2) as avg_co2,
+            avg(co2)         as avg_co2,
             avg(temperature) as avg_temp,
-            avg(humidity) as avg_humidity
+            avg(humidity)    as avg_humidity,
+            avg(sound)       as avg_sound
         FROM room_sensors
-        WHERE time(timestamp, 'localtime') >= '22:00:00' 
+        WHERE time(timestamp, 'localtime') >= '22:00:00'
            OR time(timestamp, 'localtime') <= '08:00:00'
         GROUP BY day
     )
-    SELECT 
+    SELECT
         s.date,
         {score_col}
         s.total_sec,
         s.deep_sec,
+        s.rem_sec,
+        s.efficiency,
+        s.hrv_avg,
         r.avg_co2,
         r.avg_temp,
-        r.avg_humidity
+        r.avg_humidity,
+        r.avg_sound
     FROM {table} s
     JOIN nightly_room r ON s.date = r.day
     ORDER BY s.date

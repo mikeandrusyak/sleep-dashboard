@@ -1,4 +1,5 @@
 """Dash callbacks — all interactivity for the Sleep Dashboard."""
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
@@ -92,6 +93,40 @@ def register_callbacks(app):
             hovertemplate="<b>%{x|%a, %d %b}</b><br>Duration: %{y:.1f}h<extra></extra>",
         ))
 
+        # CO₂ quality dots — one marker per bar showing avg nightly air quality
+        corr_df = get_correlations(user)
+        if not corr_df.empty:
+            corr_df["date"] = pd.to_datetime(corr_df["date"])
+            merged = df[["date", "total_sec_h"]].merge(
+                corr_df[["date", "avg_co2"]], on="date", how="left"
+            )
+
+            def _co2_dot_color(v):
+                if pd.isna(v): return "rgba(0,0,0,0)"
+                return "#4A90D9" if v < 650 else ("#27AE60" if v < 1000 else "#E74C3C")
+
+            dot_colors = [_co2_dot_color(v) for v in merged["avg_co2"]]
+            dot_y = [h + 0.18 for h in merged["total_sec_h"]]
+            dot_text = [
+                f"CO₂: {v:.0f} ppm" if not pd.isna(v) else ""
+                for v in merged["avg_co2"]
+            ]
+            dot_opacities = [1.0 if (selected is None or d == selected) else 0.3 for d in dates]
+
+            fig.add_trace(go.Scatter(
+                x=df["date"],
+                y=dot_y,
+                mode="markers",
+                marker=dict(size=7, color=dot_colors, line=dict(width=1, color="white")),
+                opacity=1.0,
+                text=dot_text,
+                hovertemplate="%{text}<extra></extra>",
+                showlegend=False,
+                name="CO₂ Quality",
+            ))
+            # Apply per-point opacity via customdata workaround — rebuild with opacity list
+            fig.data[-1].marker.opacity = dot_opacities
+
         fig.update_layout(
             **_base_layout(margin=dict(l=40, r=10, t=10, b=40)),
             xaxis=dict(tickformat="%d %b", gridcolor="#f5f5f5", dtick="D1"),
@@ -147,15 +182,26 @@ def register_callbacks(app):
 
         # Subplots configuration (D3 Style: Synchronized Tracks)
         has_room = not room_df.empty
-        n_rows = 4 if has_room else 1
-        row_heights = [0.4, 0.2, 0.2, 0.2] if has_room else [1.0]
-        
+        has_sound = has_room and "sound" in room_df.columns and room_df["sound"].notna().any()
+        n_rows = (5 if has_sound else 4) if has_room else 1
+        if has_room:
+            row_heights = ([0.34, 0.165, 0.165, 0.165, 0.165] if has_sound
+                           else [0.4, 0.2, 0.2, 0.2])
+        else:
+            row_heights = [1.0]
+        subplot_titles = (
+            ["Sleep Phases", "CO₂ (ppm)", "Temperature (°C)", "Humidity (%)", "Sound (dB)"]
+            if has_sound else
+            (["Sleep Phases", "CO₂ (ppm)", "Temperature (°C)", "Humidity (%)"] if has_room
+             else ["Sleep Phases"])
+        )
+
         fig = make_subplots(
             rows=n_rows, cols=1,
             shared_xaxes=True,
             vertical_spacing=0.04,
             row_heights=row_heights,
-            subplot_titles=["Sleep Phases", "CO2 (ppm)", "Temperature (°C)", "Humidity (%)"] if has_room else ["Sleep Phases"]
+            subplot_titles=subplot_titles,
         )
 
         # Track 1: Hypnogram (Stages)
@@ -256,13 +302,11 @@ def register_callbacks(app):
             # Humidity Track — green in [40,60], red outside
             hum = room_df[["timestamp", "humidity"]].copy()
             hum["in_range"] = hum["humidity"].between(40, 60)
-            # Split into consecutive segments by in_range value
             hum["segment"] = (hum["in_range"] != hum["in_range"].shift()).cumsum()
             first_seg = True
             for _, seg in hum.groupby("segment", sort=True):
                 in_range = seg["in_range"].iloc[0]
                 color = "#27AE60" if in_range else "#E74C3C"
-                # Prepend last point of previous segment for a continuous line
                 idx0 = seg.index[0]
                 if idx0 > 0 and idx0 - 1 in hum.index:
                     prev = hum.loc[[idx0 - 1]]
@@ -275,6 +319,34 @@ def register_callbacks(app):
                     hovertemplate="%{y:.1f}%<extra></extra>"
                 ), row=4, col=1)
                 first_seg = False
+
+            # Sound Track (row 5) — filled area + threshold reference lines
+            if has_sound:
+                _st = list(room_df["timestamp"])
+                _sv = list(room_df["sound"].ffill().fillna(0))
+                fig.add_trace(go.Scatter(
+                    x=_st, y=_sv,
+                    mode="lines",
+                    fill="tozeroy",
+                    fillcolor="rgba(52, 152, 219, 0.2)",
+                    line=dict(color="#2980B9", width=1.5),
+                    name="Sound (dB)",
+                    hovertemplate="%{y:.0f} dB<extra></extra>",
+                ), row=5, col=1)
+                # threshold reference lines
+                _x_range = [_st[0], _st[-1]] if _st else []
+                for _thresh, _color, _label in [
+                    (40, "#27AE60", "40 dB"),
+                    (60, "#E74C3C", "60 dB"),
+                ]:
+                    fig.add_trace(go.Scatter(
+                        x=_x_range, y=[_thresh, _thresh],
+                        mode="lines",
+                        line=dict(color=_color, width=1, dash="dot"),
+                        name=_label,
+                        hoverinfo="skip",
+                        showlegend=False,
+                    ), row=5, col=1)
 
         fig.update_xaxes(tickformat="%H:%M", gridcolor="#f0f0f0", showgrid=True)
         fig.update_yaxes(gridcolor="#f0f0f0", showgrid=True)
@@ -298,7 +370,7 @@ def register_callbacks(app):
 
         return fig, f"Timeline: {date_str}", badges
 
-    # 4. Correlation Scatter Plot
+    # 4. Correlation Scatter Plot (CO₂ vs Deep Sleep + trend line)
     @app.callback(
         Output("chart-correlation", "figure"),
         Input("user-toggle", "value"),
@@ -307,27 +379,124 @@ def register_callbacks(app):
         df = get_correlations(user)
         if df.empty:
             return _empty_fig("No correlation data")
-        
-        fig = go.Figure()
+
+        valid = df[["avg_co2", "deep_sec"]].dropna()
+        deep_h = valid["deep_sec"] / 3600
         color = OURA_COLOR if user == "mykhailo" else APPLE_COLOR
-        
+
+        fig = go.Figure()
         fig.add_trace(go.Scatter(
-            x=df["avg_co2"],
-            y=df["deep_sec"] / 3600,
+            x=valid["avg_co2"],
+            y=deep_h,
             mode="markers",
-            marker=dict(
-                size=12,
-                color=color,
-                opacity=0.7,
-                line=dict(width=1, color="white")
-            ),
-            text=df["date"],
-            hovertemplate="<b>%{text}</b><br>Avg CO2: %{x:.0f} ppm<br>Deep Sleep: %{y:.1f}h<extra></extra>"
+            marker=dict(size=12, color=color, opacity=0.7, line=dict(width=1, color="white")),
+            text=df.loc[valid.index, "date"],
+            hovertemplate="<b>%{text}</b><br>CO₂: %{x:.0f} ppm<br>Deep: %{y:.1f}h<extra></extra>",
         ))
-        
+
+        # Trend line + R²
+        r2_label = ""
+        if len(valid) >= 3:
+            m, b = np.polyfit(valid["avg_co2"], deep_h, 1)
+            x_line = np.linspace(valid["avg_co2"].min(), valid["avg_co2"].max(), 80)
+            y_line = m * x_line + b
+            y_pred = m * valid["avg_co2"] + b
+            ss_res = ((deep_h - y_pred) ** 2).sum()
+            ss_tot = ((deep_h - deep_h.mean()) ** 2).sum()
+            r2 = max(0.0, 1 - ss_res / ss_tot) if ss_tot > 0 else 0.0
+            r2_label = f"R² = {r2:.2f}"
+            fig.add_trace(go.Scatter(
+                x=x_line, y=y_line,
+                mode="lines",
+                line=dict(color="#888", width=1.5, dash="dash"),
+                showlegend=False,
+                hoverinfo="skip",
+            ))
+            fig.add_annotation(
+                text=r2_label,
+                xref="paper", yref="paper", x=0.97, y=0.97,
+                showarrow=False, font=dict(size=10, color="#666"),
+                xanchor="right", yanchor="top",
+            )
+
+        direction = "↓ Deep with more CO₂" if len(valid) >= 3 and m < 0 else "CO₂ vs Deep Sleep"
         fig.update_layout(
-            **_base_layout(margin=dict(l=50, r=20, t=20, b=50)),
-            xaxis=dict(title="Average Nightly CO2 (ppm)", gridcolor="#f5f5f5"),
-            yaxis=dict(title="Deep Sleep (hours)", gridcolor="#f5f5f5"),
+            **_base_layout(margin=dict(l=50, r=20, t=30, b=50)),
+            title=dict(text=direction, font=dict(size=11), x=0.5),
+            xaxis=dict(title="Avg Nightly CO₂ (ppm)", gridcolor="#f5f5f5"),
+            yaxis=dict(title="Deep Sleep (h)", gridcolor="#f5f5f5"),
+        )
+        return fig
+
+    # 5. Correlation Heatmap (Environment × Sleep metrics)
+    @app.callback(
+        Output("chart-corr-heatmap", "figure"),
+        Input("user-toggle", "value"),
+    )
+    def update_corr_heatmap(user):
+        df = get_correlations(user)
+        if df.empty:
+            return _empty_fig("No data for correlation matrix")
+
+        df["deep_sec_h"]  = df["deep_sec"]  / 3600
+        df["rem_sec_h"]   = df["rem_sec"]   / 3600
+        df["total_sec_h"] = df["total_sec"] / 3600
+
+        env_cols = ["avg_co2", "avg_temp", "avg_humidity", "avg_sound"]
+        sleep_cols = ["score", "deep_sec_h", "rem_sec_h", "efficiency", "total_sec_h", "hrv_avg"]
+
+        env_labels = {
+            "avg_co2": "CO₂ (ppm)", "avg_temp": "Temp (°C)",
+            "avg_humidity": "Humidity (%)", "avg_sound": "Sound (dB)",
+        }
+        sleep_labels = {
+            "score": "Sleep Score", "deep_sec_h": "Deep Sleep",
+            "rem_sec_h": "REM Sleep", "efficiency": "Efficiency",
+            "total_sec_h": "Total Sleep", "hrv_avg": "HRV",
+        }
+
+        avail_env   = [c for c in env_cols   if c in df.columns and df[c].notna().sum() > 2]
+        avail_sleep = [c for c in sleep_cols if c in df.columns and df[c].notna().sum() > 2]
+
+        if not avail_env or not avail_sleep:
+            return _empty_fig("Not enough data for correlation matrix")
+
+        corr = df[avail_env + avail_sleep].corr()
+        sub = corr.loc[avail_env, avail_sleep]
+
+        z = sub.values
+        text_vals = [
+            [f"{v:.2f}" if not np.isnan(v) else "" for v in row]
+            for row in z
+        ]
+
+        fig = go.Figure(go.Heatmap(
+            z=z,
+            x=[sleep_labels[c] for c in avail_sleep],
+            y=[env_labels[c]   for c in avail_env],
+            colorscale="RdBu",
+            reversescale=True,   # red = negative, blue = positive
+            zmid=0, zmin=-1, zmax=1,
+            text=text_vals,
+            texttemplate="%{text}",
+            textfont=dict(size=11),
+            hovertemplate="<b>%{y} ↔ %{x}</b><br>Pearson r = %{z:.3f}<extra></extra>",
+            showscale=True,
+            colorbar=dict(
+                title="r", thickness=12, len=0.8,
+                tickvals=[-1, -0.5, 0, 0.5, 1],
+                ticktext=["-1", "-0.5", "0", "0.5", "1"],
+            ),
+        ))
+
+        n = len(df.dropna(subset=avail_env + avail_sleep, how="all"))
+        fig.update_layout(
+            **_base_layout(margin=dict(l=100, r=20, t=30, b=60)),
+            title=dict(
+                text=f"Pearson r — {n} nights of data",
+                font=dict(size=10, color="#888"), x=1, xanchor="right",
+            ),
+            xaxis=dict(side="bottom", tickangle=-20),
+            yaxis=dict(autorange="reversed"),
         )
         return fig
