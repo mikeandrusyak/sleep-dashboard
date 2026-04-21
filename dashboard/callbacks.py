@@ -222,12 +222,36 @@ def register_callbacks(app):
                 _seen_zones.add(_zone)
                 _i = _j
             
-            # Temp Track
-            fig.add_trace(go.Scatter(
-                x=room_df["timestamp"], y=room_df["temperature"],
-                name="Temp", line=dict(color="#E87AA0", width=2),
-                hovertemplate="%{y:.1f} °C<extra></extra>"
-            ), row=3, col=1)
+            # Temp Track — blue <18°C, green 18–21°C, red >21°C
+            _temp_zone_colors = {
+                "blue":  "#4A90D9",
+                "green": "#27AE60",
+                "red":   "#E74C3C",
+            }
+            def _temp_zone(v):
+                return "blue" if v < 18 else ("green" if v <= 21 else "red")
+
+            _tt = list(room_df["timestamp"])
+            _tv = list(room_df["temperature"])
+            _seen_temp_zones: set = set()
+            _ti = 0
+            while _ti < len(_tt):
+                _zone = _temp_zone(_tv[_ti])
+                _sx, _sy = [_tt[_ti]], [_tv[_ti]]
+                _tj = _ti + 1
+                while _tj < len(_tt) and _temp_zone(_tv[_tj]) == _zone:
+                    _sx.append(_tt[_tj]); _sy.append(_tv[_tj]); _tj += 1
+                if _tj < len(_tt):
+                    _sx.append(_tt[_tj]); _sy.append(_tv[_tj])
+                fig.add_trace(go.Scatter(
+                    x=_sx, y=_sy,
+                    name={"blue": "Temp <18°C", "green": "Temp 18–21°C", "red": "Temp >21°C"}[_zone],
+                    legendgroup="temp", showlegend=_zone not in _seen_temp_zones,
+                    line=dict(color=_temp_zone_colors[_zone], width=2),
+                    hovertemplate="%{y:.1f} °C<extra></extra>"
+                ), row=3, col=1)
+                _seen_temp_zones.add(_zone)
+                _ti = _tj
             
             # Humidity Track — green in [40,60], red outside
             hum = room_df[["timestamp", "humidity"]].copy()

@@ -120,7 +120,7 @@ def create_layout() -> html.Div:
                                                     style={"height": "280px"},
                                                 ),
                                                 html.Div(
-                                                    "Кожна точка — одна ніч.",
+                                                    "Each dot represents one night.",
                                                     className="mt-1 text-muted small text-center"
                                                 ),
                                             ]
