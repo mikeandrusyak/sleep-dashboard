@@ -158,7 +158,7 @@ def get_room_night(date: str) -> pd.DataFrame:
     conn = get_connection()
     df = pd.read_sql_query(
         """
-        SELECT timestamp, co2, temperature, humidity, light, sound
+        SELECT timestamp, co2, temperature, humidity, light
         FROM room_sensors
         WHERE datetime(timestamp) >= date(?, '-1 day') || ' 20:00:00'
           AND datetime(timestamp) <= ? || ' 10:00:00'

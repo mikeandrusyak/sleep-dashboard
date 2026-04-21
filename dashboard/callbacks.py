@@ -155,7 +155,7 @@ def register_callbacks(app):
             shared_xaxes=True,
             vertical_spacing=0.04,
             row_heights=row_heights,
-            subplot_titles=["Sleep Phases", "CO2 (ppm)", "Temperature (°C)", "Sound"] if has_room else ["Sleep Phases"]
+            subplot_titles=["Sleep Phases", "CO2 (ppm)", "Temperature (°C)", "Humidity (%)"] if has_room else ["Sleep Phases"]
         )
 
         # Track 1: Hypnogram (Stages)
@@ -189,13 +189,38 @@ def register_callbacks(app):
 
         # Track 2-4: Room Sensors
         if has_room:
-            # CO2 Track
-            fig.add_trace(go.Scatter(
-                x=room_df["timestamp"], y=room_df["co2"],
-                name="CO2", line=dict(color="#4A90D9", width=2),
-                fill='tozeroy', fillcolor='rgba(74, 144, 217, 0.1)',
-                hovertemplate="%{y:.0f} ppm<extra></extra>"
-            ), row=2, col=1)
+            # CO2 Track — colored by air quality zones
+            _co2_zone_colors = {
+                "blue":  ("#4A90D9", "rgba(74,144,217,0.12)"),   # < 650 ppm
+                "green": ("#27AE60", "rgba(39,174,96,0.12)"),    # 650–1000 ppm
+                "red":   ("#E74C3C", "rgba(231,76,60,0.12)"),    # > 1000 ppm
+            }
+            def _co2_zone(v):
+                return "blue" if v < 650 else ("green" if v < 1000 else "red")
+
+            _ts = list(room_df["timestamp"])
+            _co2 = list(room_df["co2"])
+            _seen_zones: set = set()
+            _i = 0
+            while _i < len(_ts):
+                _zone = _co2_zone(_co2[_i])
+                _sx, _sy = [_ts[_i]], [_co2[_i]]
+                _j = _i + 1
+                while _j < len(_ts) and _co2_zone(_co2[_j]) == _zone:
+                    _sx.append(_ts[_j]); _sy.append(_co2[_j]); _j += 1
+                if _j < len(_ts):   # overlap one point for visual continuity
+                    _sx.append(_ts[_j]); _sy.append(_co2[_j])
+                _lc, _fc = _co2_zone_colors[_zone]
+                fig.add_trace(go.Scatter(
+                    x=_sx, y=_sy,
+                    name={"blue": "CO2 <650", "green": "CO2 650-1000", "red": "CO2 >1000"}[_zone],
+                    legendgroup="co2", showlegend=_zone not in _seen_zones,
+                    line=dict(color=_lc, width=2),
+                    fill='tozeroy', fillcolor=_fc,
+                    hovertemplate="%{y:.0f} ppm<extra></extra>"
+                ), row=2, col=1)
+                _seen_zones.add(_zone)
+                _i = _j
             
             # Temp Track
             fig.add_trace(go.Scatter(
@@ -204,12 +229,28 @@ def register_callbacks(app):
                 hovertemplate="%{y:.1f} °C<extra></extra>"
             ), row=3, col=1)
             
-            # Sound Track
-            fig.add_trace(go.Scatter(
-                x=room_df["timestamp"], y=room_df["sound"],
-                name="Sound", line=dict(color="#9B59B6", width=2),
-                hovertemplate="%{y:.1f}<extra></extra>"
-            ), row=4, col=1)
+            # Humidity Track — green in [40,60], red outside
+            hum = room_df[["timestamp", "humidity"]].copy()
+            hum["in_range"] = hum["humidity"].between(40, 60)
+            # Split into consecutive segments by in_range value
+            hum["segment"] = (hum["in_range"] != hum["in_range"].shift()).cumsum()
+            first_seg = True
+            for _, seg in hum.groupby("segment", sort=True):
+                in_range = seg["in_range"].iloc[0]
+                color = "#27AE60" if in_range else "#E74C3C"
+                # Prepend last point of previous segment for a continuous line
+                idx0 = seg.index[0]
+                if idx0 > 0 and idx0 - 1 in hum.index:
+                    prev = hum.loc[[idx0 - 1]]
+                    seg = pd.concat([prev, seg])
+                fig.add_trace(go.Scatter(
+                    x=seg["timestamp"], y=seg["humidity"],
+                    name="Humidity" if first_seg else None,
+                    showlegend=False,
+                    line=dict(color=color, width=2),
+                    hovertemplate="%{y:.1f}%<extra></extra>"
+                ), row=4, col=1)
+                first_seg = False
 
         fig.update_xaxes(tickformat="%H:%M", gridcolor="#f0f0f0", showgrid=True)
         fig.update_yaxes(gridcolor="#f0f0f0", showgrid=True)
