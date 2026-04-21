@@ -145,7 +145,7 @@ def create_layout() -> html.Div:
                                             html.Div(
                                                 [
                                                     html.H6("Environment ↔ Sleep Correlation Matrix", className="mb-0 fw-bold"),
-                                                    html.Span("Pearson r — яка умова кімнати найбільше впливає на сон?",
+                                                    html.Span("Pearson r — Which room condition has the greatest impact on sleep?",
                                                               className="text-muted small"),
                                                 ],
                                                 className="d-flex justify-content-between align-items-center"
