@@ -67,19 +67,22 @@ def save_oura_sleep(records: list, scores: dict):
     return inserted
 
 
-def sync_oura(days_back: int = 1):
-    end = date.today().isoformat()
-    start = (date.today() - timedelta(days=days_back)).isoformat()
-    logger.info("Syncing Oura sleep %s → %s", start, end)
+def sync_oura(days_back: int = 1, start_date: str = None, end_date: str = None):
+    if not end_date:
+        end_date = date.today().isoformat()
+    if not start_date:
+        start_date = (date.today() - timedelta(days=days_back)).isoformat()
+    
+    logger.info("Syncing Oura sleep %s → %s", start_date, end_date)
     conn = get_connection()
     try:
-        records = fetch_oura_sleep(start, end)
-        scores = fetch_oura_scores(start, end)
+        records = fetch_oura_sleep(start_date, end_date)
+        scores = fetch_oura_scores(start_date, end_date)
         n = save_oura_sleep(records, scores)
         with conn:
             conn.execute(
                 "INSERT INTO sync_log (source, status, message) VALUES (?, ?, ?)",
-                ("oura", "ok", f"Inserted/updated {n} records")
+                ("oura", "ok", f"Inserted/updated {n} records (range: {start_date} to {end_date})")
             )
         logger.info("Oura sync done: %d records", n)
     except Exception as exc:

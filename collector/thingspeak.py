@@ -6,6 +6,7 @@ from config import THINGSPEAK_CHANNEL_ID, THINGSPEAK_READ_KEY
 
 logger = logging.getLogger(__name__)
 THINGSPEAK_API = "https://api.thingspeak.com/channels/{channel_id}/feeds.json"
+CHUNK_DAYS = 1  # fetch one day at a time to stay under the 8000-record API limit
 
 # Mapping ThingSpeak fields to sensor names.
 # Adjust field1..field8 order to match your actual ThingSpeak channel setup.
@@ -19,6 +20,17 @@ FIELD_MAP = {
     "field7": "voc",
     "field8": "co",
 }
+
+
+def _parse_ts(ts: str) -> datetime:
+    """Parse ThingSpeak ISO timestamp or plain datetime string to UTC datetime."""
+    ts = ts.strip().rstrip("Z").replace("T", " ")
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(ts, fmt)
+        except ValueError:
+            continue
+    raise ValueError(f"Cannot parse timestamp: {ts!r}")
 
 
 def fetch_thingspeak(start: str, end: str, results: int = 8000) -> list:
@@ -58,26 +70,47 @@ def save_thingspeak(feeds: list):
     return inserted
 
 
-def sync_thingspeak(minutes_back: int = 35):
-    now = datetime.utcnow()
-    start = (now - timedelta(minutes=minutes_back)).strftime("%Y-%m-%d %H:%M:%S")
-    end = now.strftime("%Y-%m-%d %H:%M:%S")
-    logger.info("Syncing ThingSpeak %s → %s", start, end)
+def sync_thingspeak(minutes_back: int = 35, start_date: str = None, end_date: str = None):
+    if not end_date:
+        end_date = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    if not start_date:
+        start_date = (datetime.utcnow() - timedelta(minutes=minutes_back)).strftime("%Y-%m-%d %H:%M:%S")
+
+    start_dt = _parse_ts(start_date)
+    end_dt = _parse_ts(end_date)
+
+    # Split into daily chunks so we never hit the 8000-record limit
+    chunks = []
+    cur = start_dt
+    while cur < end_dt:
+        chunk_end = min(cur + timedelta(days=CHUNK_DAYS), end_dt)
+        chunks.append((cur, chunk_end))
+        cur = chunk_end
+
+    logger.info("Syncing ThingSpeak %s → %s (%d chunk(s))", start_date, end_date, len(chunks))
     conn = get_connection()
+    total = 0
     try:
-        feeds = fetch_thingspeak(start, end)
-        n = save_thingspeak(feeds)
+        for chunk_start, chunk_end in chunks:
+            feeds = fetch_thingspeak(
+                chunk_start.strftime("%Y-%m-%d %H:%M:%S"),
+                chunk_end.strftime("%Y-%m-%d %H:%M:%S"),
+            )
+            if feeds:
+                total += save_thingspeak(feeds)
+
         with conn:
             conn.execute(
                 "INSERT INTO sync_log (source, status, message) VALUES (?, ?, ?)",
-                ("thingspeak", "ok", f"Inserted {n} readings")
+                ("thingspeak", "ok",
+                 f"Inserted {total} readings (range: {start_date} to {end_date}, {len(chunks)} chunk(s))"),
             )
-        logger.info("ThingSpeak sync done: %d readings", n)
+        logger.info("ThingSpeak sync done: %d readings in %d chunk(s)", total, len(chunks))
     except Exception as exc:
         with conn:
             conn.execute(
                 "INSERT INTO sync_log (source, status, message) VALUES (?, ?, ?)",
-                ("thingspeak", "error", str(exc))
+                ("thingspeak", "error", str(exc)),
             )
         logger.error("ThingSpeak sync failed: %s", exc)
     finally:

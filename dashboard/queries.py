@@ -187,12 +187,24 @@ def get_correlations(user: str = "mykhailo") -> pd.DataFrame:
     """Return aggregated data for correlation analysis (room avg vs sleep metrics)."""
     conn = get_connection()
     table = "oura_sleep" if user == "mykhailo" else "apple_sleep"
-    score_col = "s.score," if user == "mykhailo" else "NULL as score,"
+    
+    if user == "mykhailo":
+        score_col = "s.score,"
+        eff_col = "s.efficiency,"
+    else:
+        score_col = "NULL as score,"
+        # Apple Health doesn't have a single 'efficiency' column in our schema
+        eff_col = "NULL as efficiency,"
 
     query = f"""
     WITH nightly_room AS (
         SELECT
-            date(timestamp, 'localtime') as day,
+            -- If time is after 12:00, it's the evening of the 'previous' day for the sleep record
+            -- If time is before 12:00, it's the morning of the 'current' sleep record date
+            CASE 
+                WHEN time(timestamp, 'localtime') >= '12:00:00' THEN date(timestamp, 'localtime', '+1 day')
+                ELSE date(timestamp, 'localtime')
+            END as sleep_date,
             avg(co2)         as avg_co2,
             avg(temperature) as avg_temp,
             avg(humidity)    as avg_humidity,
@@ -200,7 +212,7 @@ def get_correlations(user: str = "mykhailo") -> pd.DataFrame:
         FROM room_sensors
         WHERE time(timestamp, 'localtime') >= '22:00:00'
            OR time(timestamp, 'localtime') <= '08:00:00'
-        GROUP BY day
+        GROUP BY sleep_date
     )
     SELECT
         s.date,
@@ -208,14 +220,14 @@ def get_correlations(user: str = "mykhailo") -> pd.DataFrame:
         s.total_sec,
         s.deep_sec,
         s.rem_sec,
-        s.efficiency,
+        {eff_col}
         s.hrv_avg,
         r.avg_co2,
         r.avg_temp,
         r.avg_humidity,
         r.avg_sound
     FROM {table} s
-    JOIN nightly_room r ON s.date = r.day
+    JOIN nightly_room r ON s.date = r.sleep_date
     ORDER BY s.date
     """
     df = pd.read_sql_query(query, conn)
