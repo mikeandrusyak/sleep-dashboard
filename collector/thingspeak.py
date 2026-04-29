@@ -55,7 +55,7 @@ def save_thingspeak(feeds: list):
             for field, col in FIELD_MAP.items():
                 val = feed.get(field)
                 row[col] = float(val) if val is not None else None
-            conn.execute("""
+            cur = conn.execute("""
                 INSERT OR IGNORE INTO room_sensors
                     (timestamp, co2, temperature, humidity, light, sound, no2, voc, co)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -65,7 +65,7 @@ def save_thingspeak(feeds: list):
                 row["light"], row["sound"],
                 row["no2"], row["voc"], row["co"],
             ))
-            inserted += 1
+            inserted += cur.rowcount
     conn.close()
     return inserted
 

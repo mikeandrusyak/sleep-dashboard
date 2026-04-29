@@ -16,13 +16,15 @@ def run_boot_sync():
     # 1. Oura Sync
     try:
         row = conn.execute("SELECT max(date) FROM oura_sleep").fetchone()
-        # If DB is empty, look back 30 days instead of 7
-        last_date = row[0] if row and row[0] else (date.today() - timedelta(days=30)).isoformat()
-        
-        # Sync from the last record date to include possible updates, until today
-        start_sync = last_date 
-        if start_sync <= date.today().isoformat():
-            sync_oura(start_date=start_sync)
+        # If DB is empty, look back 30 days; otherwise go 7 days before max to
+        # backfill any days the API returned late (Oura can delay data by 1-2 days)
+        if row and row[0]:
+            last_date = date.fromisoformat(row[0])
+            start_sync = (last_date - timedelta(days=7)).isoformat()
+        else:
+            start_sync = (date.today() - timedelta(days=30)).isoformat()
+
+        sync_oura(start_date=start_sync)
     except Exception as e:
         logger.error("Boot sync Oura failed: %s", e)
 
@@ -56,7 +58,7 @@ def start_scheduler() -> BackgroundScheduler:
         hour=8,
         minute=0,
         id="oura_daily",
-        kwargs={"days_back": 2},
+        kwargs={"days_back": 7},
     )
 
     # ThingSpeak: every 30 minutes
