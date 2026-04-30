@@ -182,7 +182,7 @@ def create_layout() -> html.Div:
                                         dbc.CardBody(
                                             dcc.Graph(
                                                 id="chart-nightly-detail",
-                                                config={"displayModeBar": True, "modeBarButtonsToRemove": ['lasso2d', 'select2d']},
+                                                config={"displayModeBar": False},
                                                 style={"height": "550px"},
                                             )
                                         ),
