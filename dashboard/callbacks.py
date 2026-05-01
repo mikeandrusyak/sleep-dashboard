@@ -158,12 +158,25 @@ def register_callbacks(app):
              else ["Sleep Phases"])
         )
 
+        # Pre-compute tight Y ranges for sensor tracks so variation is visible
+        if has_room:
+            _co2_v = room_df["co2"].dropna()
+            _temp_v = room_df["temperature"].dropna()
+            _hum_v = room_df["humidity"].dropna()
+            _co2_ymin = float(_co2_v.min()) * 0.97 if len(_co2_v) else 0
+            _co2_ymax = float(_co2_v.max()) * 1.05 if len(_co2_v) else 1200
+            _temp_pad = max(0.3, float(_temp_v.max() - _temp_v.min()) * 0.15) if len(_temp_v) else 1.0
+            _temp_ymin = float(_temp_v.min()) - _temp_pad if len(_temp_v) else 15.0
+            _temp_ymax = float(_temp_v.max()) + _temp_pad if len(_temp_v) else 25.0
+            _hum_pad = max(0.5, float(_hum_v.max() - _hum_v.min()) * 0.15) if len(_hum_v) else 2.0
+            _hum_ymin = float(_hum_v.min()) - _hum_pad if len(_hum_v) else 30.0
+            _hum_ymax = float(_hum_v.max()) + _hum_pad if len(_hum_v) else 70.0
+
         fig = make_subplots(
             rows=n_rows, cols=1,
             shared_xaxes=True,
-            vertical_spacing=0.04,
+            vertical_spacing=0.06,
             row_heights=row_heights,
-            subplot_titles=subplot_titles,
         )
 
         # Track 1: Hypnogram (Stages)
@@ -323,6 +336,32 @@ def register_callbacks(app):
                 _sv_max = max(_sv) if _sv else SOUND_LOUD_THRESHOLD
                 fig.update_yaxes(range=[SOUND_Y_MIN, max(_sv_max * 1.1, SOUND_LOUD_THRESHOLD * 1.1)], row=5, col=1)
 
+        # Y-axis titles (replace subplot_titles — saves vertical space, puts units on-axis)
+        _title_kw = dict(title_font=dict(size=10, color="#666"), title_standoff=3)
+        fig.update_yaxes(title_text="Stage", **_title_kw, row=1, col=1)
+        if has_room:
+            fig.update_yaxes(title_text="CO₂<br>(ppm)", range=[_co2_ymin, _co2_ymax], **_title_kw, row=2, col=1)
+            fig.update_yaxes(title_text="Temp<br>(°C)", range=[_temp_ymin, _temp_ymax], **_title_kw, row=3, col=1)
+            fig.update_yaxes(title_text="Humid.<br>(%)", range=[_hum_ymin, _hum_ymax], **_title_kw, row=4, col=1)
+            if has_sound:
+                fig.update_yaxes(title_text="Sound", **_title_kw, row=5, col=1)
+
+        # Visual separators: alternating background bands + horizontal divider lines
+        _row_axes = ["yaxis", "yaxis2", "yaxis3", "yaxis4", "yaxis5"]
+        for _ri, _ax_name in enumerate(_row_axes[:n_rows]):
+            _ax = getattr(fig.layout, _ax_name)
+            if _ax.domain:
+                if _ri % 2 == 1:
+                    fig.add_shape(type="rect", xref="paper", yref="paper",
+                                  x0=0, x1=1, y0=_ax.domain[0], y1=_ax.domain[1],
+                                  fillcolor="rgba(0,0,0,0.025)", line_width=0, layer="below")
+        for _ax_name in _row_axes[:n_rows - 1]:
+            _ax = getattr(fig.layout, _ax_name)
+            if _ax.domain:
+                fig.add_shape(type="line", xref="paper", yref="paper",
+                              x0=0, x1=1, y0=_ax.domain[0], y1=_ax.domain[0],
+                              line=dict(color="#d0d0d0", width=1.5))
+
         sleep_start = stages_df["start_time"].min()
         sleep_end = (stages_df["start_time"] + pd.to_timedelta(stages_df["duration_sec"], unit="s")).max()
         x_min = sleep_start - pd.Timedelta(hours=1)
@@ -333,7 +372,7 @@ def register_callbacks(app):
         fig.update_yaxes(gridcolor="#f0f0f0", showgrid=True)
         
         fig.update_layout(
-            **_base_layout(margin=dict(l=60, r=20, t=30, b=20)),
+            **_base_layout(margin=dict(l=70, r=20, t=20, b=20)),
             barmode="overlay",
             bargap=0,
             showlegend=False
