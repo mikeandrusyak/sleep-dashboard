@@ -64,7 +64,7 @@ def create_layout() -> html.Div:
 
             dbc.Container(
                 [
-                    # ── Row 1: 30-Day Overview & CO2 Correlation ────────────────
+                    # ── Row 1: 30-Day Overview & Correlation Matrix ──────────────
                     dbc.Row(
                         [
                             dbc.Col(
@@ -105,39 +105,9 @@ def create_layout() -> html.Div:
                                     ],
                                     className="shadow-sm h-100",
                                 ),
-                                lg=9,
+                                lg=7,
                                 className="mb-4",
                             ),
-                            dbc.Col(
-                                dbc.Card(
-                                    [
-                                        dbc.CardHeader(html.H6("CO₂ vs. Deep Sleep", className="mb-0 fw-bold")),
-                                        dbc.CardBody(
-                                            [
-                                                dcc.Graph(
-                                                    id="chart-correlation",
-                                                    config={"displayModeBar": False},
-                                                    style={"height": "280px"},
-                                                ),
-                                                html.Div(
-                                                    "Each dot represents one night.",
-                                                    className="mt-1 text-muted small text-center"
-                                                ),
-                                            ]
-                                        ),
-                                    ],
-                                    className="shadow-sm h-100",
-                                ),
-                                lg=3,
-                                className="mb-4",
-                            ),
-                        ],
-                        className="g-4",
-                    ),
-
-                    # ── Row 1.5: Environment ↔ Sleep Correlation Heatmap ────────
-                    dbc.Row(
-                        [
                             dbc.Col(
                                 dbc.Card(
                                     [
@@ -145,8 +115,7 @@ def create_layout() -> html.Div:
                                             html.Div(
                                                 [
                                                     html.H6("Environment ↔ Sleep Correlation Matrix", className="mb-0 fw-bold"),
-                                                    html.Span("Pearson r — Which room condition has the greatest impact on sleep?",
-                                                              className="text-muted small"),
+                                                    html.Span("Pearson r", className="text-muted small"),
                                                 ],
                                                 className="d-flex justify-content-between align-items-center"
                                             )
@@ -155,16 +124,17 @@ def create_layout() -> html.Div:
                                             dcc.Graph(
                                                 id="chart-corr-heatmap",
                                                 config={"displayModeBar": False},
-                                                style={"height": "260px"},
+                                                style={"height": "280px"},
                                             )
                                         ),
                                     ],
-                                    className="shadow-sm",
+                                    className="shadow-sm h-100",
                                 ),
-                                width=12,
+                                lg=5,
                                 className="mb-4",
                             ),
-                        ]
+                        ],
+                        className="g-4",
                     ),
 
                     # ── Row 2: Nightly Timeline (The Big Sync Graph) ─────────────

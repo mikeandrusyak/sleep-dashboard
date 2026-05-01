@@ -70,12 +70,7 @@ def register_callbacks(app):
         if df.empty:
             return _empty_fig("No data for the last 30 days"), "--", "--", "--", score_label, title
 
-        def get_color(h):
-            if h < 5: return "#d73027"
-            if h < 6: return "#f46d43"
-            if h < 7: return "#fdae61"
-            if h < 8: return "#a6d96a"
-            return "#1a9850"
+        bar_color = OURA_COLOR if user == "mykhailo" else APPLE_COLOR
 
         selected = pd.Timestamp(date_str).date() if date_str else None
         dates = pd.to_datetime(df["date"]).dt.date
@@ -86,52 +81,19 @@ def register_callbacks(app):
         fig.add_trace(go.Bar(
             x=df["date"],
             y=df["total_sec_h"],
-            marker_color=[get_color(h) for h in df["total_sec_h"]],
+            marker_color=bar_color,
             marker_opacity=opacities,
             marker_line_color="#333",
             marker_line_width=line_widths,
             hovertemplate="<b>%{x|%a, %d %b}</b><br>Duration: %{y:.1f}h<extra></extra>",
         ))
 
-        # CO₂ quality dots — one marker per bar showing avg nightly air quality
-        corr_df = get_correlations(user)
-        if not corr_df.empty:
-            corr_df["date"] = pd.to_datetime(corr_df["date"])
-            merged = df[["date", "total_sec_h"]].merge(
-                corr_df[["date", "avg_co2"]], on="date", how="left"
-            )
-
-            def _co2_dot_color(v):
-                if pd.isna(v): return "rgba(0,0,0,0)"
-                return "#4A90D9" if v < 650 else ("#27AE60" if v < 1000 else "#E74C3C")
-
-            dot_colors = [_co2_dot_color(v) for v in merged["avg_co2"]]
-            dot_y = [h + 0.18 for h in merged["total_sec_h"]]
-            dot_text = [
-                f"CO₂: {v:.0f} ppm" if not pd.isna(v) else ""
-                for v in merged["avg_co2"]
-            ]
-            dot_opacities = [1.0 if (selected is None or d == selected) else 0.3 for d in dates]
-
-            fig.add_trace(go.Scatter(
-                x=df["date"],
-                y=dot_y,
-                mode="markers",
-                marker=dict(size=7, color=dot_colors, line=dict(width=1, color="white")),
-                opacity=1.0,
-                text=dot_text,
-                hovertemplate="%{text}<extra></extra>",
-                showlegend=False,
-                name="CO₂ Quality",
-            ))
-            # Apply per-point opacity via customdata workaround — rebuild with opacity list
-            fig.data[-1].marker.opacity = dot_opacities
-
         fig.update_layout(
             **_base_layout(margin=dict(l=40, r=10, t=10, b=40)),
             xaxis=dict(tickformat="%d %b", gridcolor="#f5f5f5", dtick="D1"),
             yaxis=dict(title="Hours", gridcolor="#f5f5f5", zeroline=False),
             clickmode="event",
+            showlegend=False,
         )
 
         avg_duration = df["total_sec_h"].mean()
@@ -190,7 +152,7 @@ def register_callbacks(app):
         else:
             row_heights = [1.0]
         subplot_titles = (
-            ["Sleep Phases", "CO₂ (ppm)", "Temperature (°C)", "Humidity (%)", "Sound (dB)"]
+            ["Sleep Phases", "CO₂ (ppm)", "Temperature (°C)", "Humidity (%)", "Sound (amplitude)"]
             if has_sound else
             (["Sleep Phases", "CO₂ (ppm)", "Temperature (°C)", "Humidity (%)"] if has_room
              else ["Sleep Phases"])
@@ -320,33 +282,46 @@ def register_callbacks(app):
                 ), row=4, col=1)
                 first_seg = False
 
-            # Sound Track (row 5) — filled area + threshold reference lines
+            # Sound Track (row 5) — filled area, colored by noise level.
+            # Values are raw amplitude (sound_max - sound_min per interval), NOT dB.
+            # Y axis clipped at 3000 to show quiet-room detail.
+            # Red = loud event (> 7000), blue = background noise (≤ 7000).
+            SOUND_LOUD_THRESHOLD = 7000
+            SOUND_Y_MIN = 3000
             if has_sound:
                 _st = list(room_df["timestamp"])
-                _sv = list(room_df["sound"].ffill().fillna(0))
-                fig.add_trace(go.Scatter(
-                    x=_st, y=_sv,
-                    mode="lines",
-                    fill="tozeroy",
-                    fillcolor="rgba(52, 152, 219, 0.2)",
-                    line=dict(color="#2980B9", width=1.5),
-                    name="Sound (dB)",
-                    hovertemplate="%{y:.0f} dB<extra></extra>",
-                ), row=5, col=1)
-                # threshold reference lines
-                _x_range = [_st[0], _st[-1]] if _st else []
-                for _thresh, _color, _label in [
-                    (40, "#27AE60", "40 dB"),
-                    (60, "#E74C3C", "60 dB"),
-                ]:
+                _sv = [max(v, SOUND_Y_MIN) for v in room_df["sound"].ffill().fillna(0)]
+
+                def _sound_zone(v):
+                    return "loud" if v > SOUND_LOUD_THRESHOLD else "quiet"
+
+                _seen_sound_zones: set = set()
+                _si = 0
+                while _si < len(_st):
+                    _zone = _sound_zone(_sv[_si])
+                    _sx2, _sy2 = [_st[_si]], [_sv[_si]]
+                    _sj = _si + 1
+                    while _sj < len(_st) and _sound_zone(_sv[_sj]) == _zone:
+                        _sx2.append(_st[_sj]); _sy2.append(_sv[_sj]); _sj += 1
+                    if _sj < len(_st):
+                        _sx2.append(_st[_sj]); _sy2.append(_sv[_sj])
+                    _lc = "#E74C3C" if _zone == "loud" else "#2980B9"
+                    _fc = "rgba(231,76,60,0.35)" if _zone == "loud" else "rgba(52,152,219,0.15)"
                     fig.add_trace(go.Scatter(
-                        x=_x_range, y=[_thresh, _thresh],
+                        x=_sx2, y=_sy2,
                         mode="lines",
-                        line=dict(color=_color, width=1, dash="dot"),
-                        name=_label,
-                        hoverinfo="skip",
-                        showlegend=False,
+                        fill="tozeroy",
+                        fillcolor=_fc,
+                        line=dict(color=_lc, width=1.5),
+                        name="Sound — loud (>7000)" if _zone == "loud" else "Sound — quiet",
+                        showlegend=_zone not in _seen_sound_zones,
+                        hovertemplate="%{y:.0f} (raw amplitude)<extra></extra>",
                     ), row=5, col=1)
+                    _seen_sound_zones.add(_zone)
+                    _si = _sj
+
+                _sv_max = max(_sv) if _sv else SOUND_LOUD_THRESHOLD
+                fig.update_yaxes(range=[SOUND_Y_MIN, max(_sv_max * 1.1, SOUND_LOUD_THRESHOLD * 1.1)], row=5, col=1)
 
         fig.update_xaxes(tickformat="%H:%M", gridcolor="#f0f0f0", showgrid=True)
         fig.update_yaxes(gridcolor="#f0f0f0", showgrid=True)
@@ -370,65 +345,7 @@ def register_callbacks(app):
 
         return fig, f"Timeline: {date_str}", badges
 
-    # 4. Correlation Scatter Plot (CO₂ vs Deep Sleep + trend line)
-    @app.callback(
-        Output("chart-correlation", "figure"),
-        Input("user-toggle", "value"),
-    )
-    def update_correlation(user):
-        df = get_correlations(user)
-        if df.empty:
-            return _empty_fig("No correlation data")
-
-        valid = df[["avg_co2", "deep_sec"]].dropna()
-        deep_h = valid["deep_sec"] / 3600
-        color = OURA_COLOR if user == "mykhailo" else APPLE_COLOR
-
-        fig = go.Figure()
-        fig.add_trace(go.Scatter(
-            x=valid["avg_co2"],
-            y=deep_h,
-            mode="markers",
-            marker=dict(size=12, color=color, opacity=0.7, line=dict(width=1, color="white")),
-            text=df.loc[valid.index, "date"],
-            hovertemplate="<b>%{text}</b><br>CO₂: %{x:.0f} ppm<br>Deep: %{y:.1f}h<extra></extra>",
-        ))
-
-        # Trend line + R²
-        r2_label = ""
-        if len(valid) >= 3:
-            m, b = np.polyfit(valid["avg_co2"], deep_h, 1)
-            x_line = np.linspace(valid["avg_co2"].min(), valid["avg_co2"].max(), 80)
-            y_line = m * x_line + b
-            y_pred = m * valid["avg_co2"] + b
-            ss_res = ((deep_h - y_pred) ** 2).sum()
-            ss_tot = ((deep_h - deep_h.mean()) ** 2).sum()
-            r2 = max(0.0, 1 - ss_res / ss_tot) if ss_tot > 0 else 0.0
-            r2_label = f"R² = {r2:.2f}"
-            fig.add_trace(go.Scatter(
-                x=x_line, y=y_line,
-                mode="lines",
-                line=dict(color="#888", width=1.5, dash="dash"),
-                showlegend=False,
-                hoverinfo="skip",
-            ))
-            fig.add_annotation(
-                text=r2_label,
-                xref="paper", yref="paper", x=0.97, y=0.97,
-                showarrow=False, font=dict(size=10, color="#666"),
-                xanchor="right", yanchor="top",
-            )
-
-        direction = "↓ Deep with more CO₂" if len(valid) >= 3 and m < 0 else "CO₂ vs Deep Sleep"
-        fig.update_layout(
-            **_base_layout(margin=dict(l=50, r=20, t=30, b=50)),
-            title=dict(text=direction, font=dict(size=11), x=0.5),
-            xaxis=dict(title="Avg Nightly CO₂ (ppm)", gridcolor="#f5f5f5"),
-            yaxis=dict(title="Deep Sleep (h)", gridcolor="#f5f5f5"),
-        )
-        return fig
-
-    # 5. Correlation Heatmap (Environment × Sleep metrics)
+    # 4. Correlation Heatmap (Environment × Sleep metrics)
     @app.callback(
         Output("chart-corr-heatmap", "figure"),
         Input("user-toggle", "value"),
@@ -447,7 +364,7 @@ def register_callbacks(app):
 
         env_labels = {
             "avg_co2": "CO₂ (ppm)", "avg_temp": "Temp (°C)",
-            "avg_humidity": "Humidity (%)", "avg_sound": "Sound (dB)",
+            "avg_humidity": "Humidity (%)", "avg_sound": "Sound (amplitude)",
         }
         sleep_labels = {
             "score": "Sleep Score", "deep_sec_h": "Deep Sleep",
