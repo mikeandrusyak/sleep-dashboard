@@ -323,7 +323,13 @@ def register_callbacks(app):
                 _sv_max = max(_sv) if _sv else SOUND_LOUD_THRESHOLD
                 fig.update_yaxes(range=[SOUND_Y_MIN, max(_sv_max * 1.1, SOUND_LOUD_THRESHOLD * 1.1)], row=5, col=1)
 
-        fig.update_xaxes(tickformat="%H:%M", gridcolor="#f0f0f0", showgrid=True)
+        sleep_start = stages_df["start_time"].min()
+        sleep_end = (stages_df["start_time"] + pd.to_timedelta(stages_df["duration_sec"], unit="s")).max()
+        x_min = sleep_start - pd.Timedelta(hours=1)
+        x_max = sleep_end + pd.Timedelta(hours=1)
+
+        fig.update_xaxes(tickformat="%H:%M", gridcolor="#f0f0f0", showgrid=True,
+                         range=[x_min, x_max])
         fig.update_yaxes(gridcolor="#f0f0f0", showgrid=True)
         
         fig.update_layout(
