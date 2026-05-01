@@ -203,7 +203,7 @@ def register_callbacks(app):
             tickmode="array",
             tickvals=[1, 2, 3, 4],
             ticktext=["Deep", "Light", "REM", "Awake"],
-            range=[0.5, 4.5],
+            range=[0.5, 4.8],
             gridcolor="#f0f0f0",
             row=1, col=1
         )
@@ -336,31 +336,48 @@ def register_callbacks(app):
                 _sv_max = max(_sv) if _sv else SOUND_LOUD_THRESHOLD
                 fig.update_yaxes(range=[SOUND_Y_MIN, max(_sv_max * 1.1, SOUND_LOUD_THRESHOLD * 1.1)], row=5, col=1)
 
-        # Y-axis titles (replace subplot_titles — saves vertical space, puts units on-axis)
-        _title_kw = dict(title_font=dict(size=10, color="#666"), title_standoff=3)
-        fig.update_yaxes(title_text="Stage", **_title_kw, row=1, col=1)
-        if has_room:
-            fig.update_yaxes(title_text="CO₂<br>(ppm)", range=[_co2_ymin, _co2_ymax], **_title_kw, row=2, col=1)
-            fig.update_yaxes(title_text="Temp<br>(°C)", range=[_temp_ymin, _temp_ymax], **_title_kw, row=3, col=1)
-            fig.update_yaxes(title_text="Humid.<br>(%)", range=[_hum_ymin, _hum_ymax], **_title_kw, row=4, col=1)
-            if has_sound:
-                fig.update_yaxes(title_text="Sound", **_title_kw, row=5, col=1)
-
-        # Visual separators: alternating background bands + horizontal divider lines
+        # Per-track metadata: label, unit, row background tint, badge background, accent color
+        _TRACK_INFO = [
+            ("Sleep Phases", "",           "rgba(123,104,238,0.05)", "rgba(123,104,238,0.12)", "#7B68EE"),
+            ("CO₂",          "ppm",        "rgba(39,174,96,0.05)",   "rgba(39,174,96,0.12)",   "#27AE60"),
+            ("Temperature",  "°C",         "rgba(230,126,34,0.05)",  "rgba(230,126,34,0.12)",  "#E67E22"),
+            ("Humidity",     "%",          "rgba(41,128,185,0.05)",  "rgba(41,128,185,0.12)",  "#2980B9"),
+            ("Sound",        "amplitude",  "rgba(127,140,141,0.05)", "rgba(127,140,141,0.12)", "#7F8C8D"),
+        ]
+        _active_tracks = _TRACK_INFO[:(5 if has_sound else 4) if has_room else 1]
         _row_axes = ["yaxis", "yaxis2", "yaxis3", "yaxis4", "yaxis5"]
-        for _ri, _ax_name in enumerate(_row_axes[:n_rows]):
-            _ax = getattr(fig.layout, _ax_name)
+        _yref_domains = ["y domain", "y2 domain", "y3 domain", "y4 domain", "y5 domain"]
+
+        # Tight Y ranges for sensor rows
+        if has_room:
+            fig.update_yaxes(range=[_co2_ymin, _co2_ymax], nticks=4, row=2, col=1)
+            fig.update_yaxes(range=[_temp_ymin, _temp_ymax], nticks=4, row=3, col=1)
+            fig.update_yaxes(range=[_hum_ymin, _hum_ymax], nticks=4, row=4, col=1)
+
+        # Per-track colored backgrounds, separator lines, and badge annotations
+        for _ri, (_lbl, _unit, _row_bg, _badge_bg, _clr) in enumerate(_active_tracks):
+            _ax = getattr(fig.layout, _row_axes[_ri])
             if _ax.domain:
-                if _ri % 2 == 1:
-                    fig.add_shape(type="rect", xref="paper", yref="paper",
-                                  x0=0, x1=1, y0=_ax.domain[0], y1=_ax.domain[1],
-                                  fillcolor="rgba(0,0,0,0.025)", line_width=0, layer="below")
-        for _ax_name in _row_axes[:n_rows - 1]:
-            _ax = getattr(fig.layout, _ax_name)
-            if _ax.domain:
-                fig.add_shape(type="line", xref="paper", yref="paper",
-                              x0=0, x1=1, y0=_ax.domain[0], y1=_ax.domain[0],
-                              line=dict(color="#d0d0d0", width=1.5))
+                fig.add_shape(type="rect", xref="paper", yref="paper",
+                              x0=0, x1=1, y0=_ax.domain[0], y1=_ax.domain[1],
+                              fillcolor=_row_bg, line_width=0, layer="below")
+                if _ri < n_rows - 1:
+                    fig.add_shape(type="line", xref="paper", yref="paper",
+                                  x0=0, x1=1, y0=_ax.domain[0], y1=_ax.domain[0],
+                                  line=dict(color="#d0d0d0", width=1.5))
+            _badge = f"<b>{_lbl}</b>" + (f"  <span style='color:#999;font-size:9px'>({_unit})</span>" if _unit else "")
+            fig.add_annotation(
+                x=0.01, xref="x domain",
+                y=0.97, yref=_yref_domains[_ri],
+                xanchor="left", yanchor="top",
+                text=_badge,
+                font=dict(size=10, color=_clr),
+                bgcolor=_badge_bg,
+                bordercolor=_clr,
+                borderwidth=1,
+                borderpad=3,
+                showarrow=False,
+            )
 
         sleep_start = stages_df["start_time"].min()
         sleep_end = (stages_df["start_time"] + pd.to_timedelta(stages_df["duration_sec"], unit="s")).max()
