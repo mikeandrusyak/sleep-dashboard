@@ -9,3 +9,5 @@ data/
 skills-lock.json
 .DS_Store
 CLAUDE.md
+screenshots
+*.pptx
