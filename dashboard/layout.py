@@ -145,9 +145,9 @@ def create_layout() -> html.Div:
                                     [
                                         dbc.CardHeader(
                                             dbc.Row([
-                                                dbc.Col(html.H6("Nightly Timeline (Click bar above)", id="detail-title", className="mb-0 fw-bold")),
-                                                dbc.Col(html.Div(id="night-badges", className="text-end"), width="auto")
-                                            ], align="center")
+                                                dbc.Col(html.H6("Nightly Timeline (Click bar above)", id="detail-title", className="mb-0 fw-bold"), width="auto"),
+                                                dbc.Col(html.Div(id="night-badges"), className="text-end"),
+                                            ], align="start", className="g-0")
                                         ),
                                         dbc.CardBody(
                                             dcc.Graph(

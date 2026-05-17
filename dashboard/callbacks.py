@@ -127,7 +127,7 @@ def register_callbacks(app):
     )
     def update_night_detail(date_str, user):
         if not date_str:
-            return _empty_fig("Click a bar above to see night details"), "Nightly Timeline", []
+            return _empty_fig("Click a bar above to see night details"), "Nightly Timeline", html.Div()
 
         # Fetch data
         if user == "mykhailo":
@@ -140,7 +140,7 @@ def register_callbacks(app):
         room_df = get_room_night(date_str)
         
         if stages_df.empty:
-            return _empty_fig(f"No sleep data for {date_str}"), f"Timeline: {date_str}", []
+            return _empty_fig(f"No sleep data for {date_str}"), f"Timeline: {date_str}", html.Div()
 
         # Subplots configuration (D3 Style: Synchronized Tracks)
         has_room = not room_df.empty
@@ -395,17 +395,69 @@ def register_callbacks(app):
             showlegend=False
         )
 
-        # Badges for the selected night
-        badges = []
+        # Row 1: Sleep summary
+        row_sleep = []
         if summary:
-            dur_h = (summary.get('total_sec', 0) / 3600)
-            badges.append(dbc.Badge(f"Duration: {dur_h:.1f}h", color="info", className="ms-2"))
+            dur_h = summary.get('total_sec', 0) / 3600
+            row_sleep.append(dbc.Badge(f"⏱ {dur_h:.1f}h", color="info", className="me-1",
+                                       title="Total sleep duration"))
             if user == "mykhailo" and summary.get('score'):
-                badges.append(dbc.Badge(f"Score: {summary['score']}", color="primary", className="ms-2"))
+                row_sleep.append(dbc.Badge(f"★ {summary['score']}", color="primary", className="me-1",
+                                           title="Oura sleep score"))
             if summary.get('hr_avg'):
-                badges.append(dbc.Badge(f"HR: {summary['hr_avg']:.0f} bpm", color="warning", className="ms-2"))
+                row_sleep.append(dbc.Badge(f"♥ {summary['hr_avg']:.0f} bpm", color="warning", className="me-1",
+                                           title="Average heart rate"))
+            if summary.get('hrv_avg'):
+                row_sleep.append(dbc.Badge(f"HRV {summary['hrv_avg']:.0f} ms", color="secondary", className="me-1",
+                                           title="Average HRV"))
 
-        return fig, f"Timeline: {date_str}", badges
+        # Row 2: Sleep stage breakdown
+        row_stages = []
+        if not stages_df.empty:
+            stage_totals = stages_df.groupby("stage")["duration_sec"].sum()
+            total_sec_stages = stage_totals.sum()
+            for stage, color_map in [("Deep", "dark"), ("REM", "primary"), ("Light", "info"), ("Awake", "secondary")]:
+                if stage in stage_totals and total_sec_stages > 0:
+                    pct = stage_totals[stage] / total_sec_stages * 100
+                    mins = int(stage_totals[stage] / 60)
+                    row_stages.append(dbc.Badge(
+                        f"{stage} {pct:.0f}% ({mins}m)",
+                        color=color_map, className="me-1",
+                        title=f"{stage} sleep",
+                    ))
+
+        # Row 3: Room sensor stats
+        row_env = []
+        if has_room:
+            co2_vals = room_df["co2"].dropna()
+            temp_vals = room_df["temperature"].dropna()
+            hum_vals = room_df["humidity"].dropna()
+            if len(co2_vals):
+                row_env.append(dbc.Badge(
+                    f"CO₂ ø{co2_vals.mean():.0f} ppm",
+                    color="success", className="me-1",
+                    title=f"CO₂: min {co2_vals.min():.0f} / max {co2_vals.max():.0f} ppm",
+                ))
+            if len(temp_vals):
+                row_env.append(dbc.Badge(
+                    f"🌡 ø{temp_vals.mean():.1f}°C",
+                    color="warning", className="me-1",
+                    title=f"Temp: min {temp_vals.min():.1f} / max {temp_vals.max():.1f} °C",
+                ))
+            if len(hum_vals):
+                row_env.append(dbc.Badge(
+                    f"💧 ø{hum_vals.mean():.0f}%",
+                    color="info", className="me-1",
+                    title=f"Humidity: min {hum_vals.min():.0f} / max {hum_vals.max():.0f} %",
+                ))
+
+        badge_block = html.Div([
+            html.Div(row_sleep,  className="d-flex justify-content-end flex-wrap mb-1"),
+            html.Div(row_stages, className="d-flex justify-content-end flex-wrap mb-1"),
+            html.Div(row_env,    className="d-flex justify-content-end flex-wrap"),
+        ]) if (row_sleep or row_stages or row_env) else html.Div()
+
+        return fig, f"Timeline: {date_str}", badge_block
 
     # 4. Correlation Heatmap (Environment × Sleep metrics)
     @app.callback(
