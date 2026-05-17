@@ -78,16 +78,11 @@ def create_layout() -> html.Div:
                                                         [
                                                             html.Div([
                                                                 html.Span("Avg:", className="text-muted small me-1"),
-                                                                html.Span("--", id="stat-avg-duration", className="fw-bold text-primary small me-3"),
+                                                                html.Span("--", id="stat-avg-duration", className="fw-bold text-primary small"),
                                                             ]),
-                                                            html.Div([
-                                                                html.Span("HR:", className="text-muted small me-1"),
-                                                                html.Span("--", id="stat-avg-hr", className="fw-bold text-warning small me-3"),
-                                                            ]),
-                                                            html.Div([
-                                                                html.Span(id="stat-score-label", children="Score:", className="text-muted small me-1"),
-                                                                html.Span("--", id="stat-avg-score", className="fw-bold text-success small"),
-                                                            ]),
+                                                            html.Span("--", id="stat-avg-hr", className="d-none"),
+                                                            html.Span("--", id="stat-avg-score", className="d-none"),
+                                                            html.Span(id="stat-score-label", className="d-none"),
                                                         ],
                                                         className="d-flex align-items-center",
                                                     ),
