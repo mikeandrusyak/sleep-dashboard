@@ -153,7 +153,7 @@ def get_apple_stages(date: str) -> pd.DataFrame:
 def get_room_night(date: str) -> pd.DataFrame:
     """
     Return room sensor readings for the sleep window of a given date.
-    Sleep window = evening 20:00 of (date-1) through morning 10:00 of date.
+    Sleep window = evening 20:00 UTC of (date-1) through 13:00 UTC of date.
     """
     conn = get_connection()
     df = pd.read_sql_query(
@@ -161,7 +161,7 @@ def get_room_night(date: str) -> pd.DataFrame:
         SELECT timestamp, co2, temperature, humidity, light, sound
         FROM room_sensors
         WHERE datetime(timestamp) >= date(?, '-1 day') || ' 20:00:00'
-          AND datetime(timestamp) <= ? || ' 10:00:00'
+          AND datetime(timestamp) <= ? || ' 13:00:00'
         ORDER BY timestamp
         """,
         conn, params=(date, date),
