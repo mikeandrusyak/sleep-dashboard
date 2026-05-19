@@ -127,8 +127,8 @@ def get_apple_stages(date: str) -> pd.DataFrame:
     if df.empty:
         return df
 
-    df["start_time"] = pd.to_datetime(df["start_time"], utc=True)
-    df["end_time"]   = pd.to_datetime(df["end_time"], utc=True)
+    df["start_time"] = pd.to_datetime(df["start_time"], format="mixed", utc=True)
+    df["end_time"]   = pd.to_datetime(df["end_time"], format="mixed", utc=True)
 
     # Determine the sleep window in UTC
     if oura_row and oura_row["bedtime_start"] and oura_row["bedtime_end"]:
