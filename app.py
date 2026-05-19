@@ -3,9 +3,10 @@ import dash
 import dash_bootstrap_components as dbc
 from flask import Flask
 from db.models import init_db
+from db.restore import restore_if_empty
 from webhook.apple_health import apple_bp
 from collector.scheduler import start_scheduler
-from config import PORT, DEBUG
+from config import DB_PATH, PORT, DEBUG
 from dashboard.layout import create_layout
 from dashboard.callbacks import register_callbacks
 
@@ -14,10 +15,12 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 
+restore_if_empty(DB_PATH)
 init_db()
 
 server = Flask(__name__)
-server.register_blueprint(apple_bp)
+# Data collection is disabled — uncomment to re-enable:
+# server.register_blueprint(apple_bp)
 
 dash_app = dash.Dash(
     __name__,
@@ -33,5 +36,6 @@ register_callbacks(dash_app)
 app = server
 
 if __name__ == "__main__":
-    start_scheduler()
+    # Data collection is disabled — uncomment to re-enable:
+    # start_scheduler()
     server.run(host="0.0.0.0", port=PORT, debug=DEBUG)

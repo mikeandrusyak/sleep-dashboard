@@ -172,6 +172,18 @@ def get_room_night(date: str) -> pd.DataFrame:
     return df
 
 
+def get_db_date_range(user: str = "mykhailo") -> tuple[str, str]:
+    """Return (start_date, end_date) for the last 30 days of data stored in DB."""
+    table = "oura_sleep" if user == "mykhailo" else "apple_sleep"
+    conn = get_connection()
+    row = conn.execute(f"SELECT MAX(date) FROM {table}").fetchone()
+    conn.close()
+    max_date_str = row[0] if row and row[0] else pd.Timestamp.now().strftime("%Y-%m-%d")
+    max_date = pd.Timestamp(max_date_str)
+    start_date = (max_date - pd.Timedelta(days=30)).strftime("%Y-%m-%d")
+    return start_date, max_date_str
+
+
 def get_available_dates() -> list[str]:
     """Return sorted list of all dates that have at least one data source."""
     conn = get_connection()

@@ -1,6 +1,4 @@
 .venv
-.agents
-.claude
 __pycache__/
 *.pyc
 .env
@@ -8,6 +6,6 @@ data/
 *.db
 skills-lock.json
 .DS_Store
-CLAUDE.md
 screenshots
 *.pptx
+*.docx

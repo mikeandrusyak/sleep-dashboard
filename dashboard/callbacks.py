@@ -14,7 +14,8 @@ from dashboard.queries import (
     get_oura_range,
     get_oura_phases,
     get_room_night,
-    get_correlations
+    get_correlations,
+    get_db_date_range,
 )
 from dashboard.layout import STAGE_COLORS, OURA_COLOR, APPLE_COLOR
 
@@ -55,8 +56,7 @@ def register_callbacks(app):
         if ctx.triggered_id == "user-toggle":
             date_str = None
 
-        end_date = datetime.now().strftime("%Y-%m-%d")
-        start_date = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
+        start_date, end_date = get_db_date_range(user)
 
         if user == "mykhailo":
             df = get_oura_range(start_date, end_date)
