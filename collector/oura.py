@@ -1,7 +1,7 @@
 import requests
 import logging
 from datetime import date, timedelta
-from db.models import get_connection
+from data_access.models import get_connection
 from config import OURA_TOKEN
 
 logger = logging.getLogger(__name__)

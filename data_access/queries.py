@@ -1,5 +1,5 @@
 import pandas as pd
-from db.models import get_connection
+from data_access.models import get_connection
 
 
 def get_oura_sleep(start_date: str, end_date: str) -> pd.DataFrame:

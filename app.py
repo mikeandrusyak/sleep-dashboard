@@ -2,8 +2,8 @@ import logging
 import dash
 import dash_bootstrap_components as dbc
 from flask import Flask
-from db.models import init_db
-from db.restore import restore_if_empty
+from data_access.models import init_db
+from data_access.restore import restore_if_empty
 from webhook.apple_health import apple_bp
 from collector.scheduler import start_scheduler
 from config import DB_PATH, PORT, DEBUG

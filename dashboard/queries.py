@@ -1,6 +1,6 @@
 """Database query helpers for the dashboard."""
 import pandas as pd
-from db.models import get_connection
+from data_access.models import get_connection
 
 _OURA_PHASE = {"1": "Deep", "2": "Light", "3": "REM", "4": "Awake"}
 

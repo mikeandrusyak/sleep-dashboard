@@ -3,7 +3,7 @@ import hmac
 import logging
 from datetime import datetime
 from flask import Blueprint, request, jsonify
-from db.models import get_connection
+from data_access.models import get_connection
 from config import APPLE_WEBHOOK_SECRET
 
 logger = logging.getLogger(__name__)

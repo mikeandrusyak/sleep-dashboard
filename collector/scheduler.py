@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, date
 from apscheduler.schedulers.background import BackgroundScheduler
 from collector.oura import sync_oura
 from collector.thingspeak import sync_thingspeak
-from db.models import get_connection
+from data_access.models import get_connection
 
 logger = logging.getLogger(__name__)
 

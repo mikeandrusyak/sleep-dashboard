@@ -1,7 +1,7 @@
 import requests
 import logging
 from datetime import datetime, timedelta
-from db.models import get_connection
+from data_access.models import get_connection
 from config import THINGSPEAK_CHANNEL_ID, THINGSPEAK_READ_KEY
 
 logger = logging.getLogger(__name__)
