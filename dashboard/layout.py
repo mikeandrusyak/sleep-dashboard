@@ -2,6 +2,18 @@
 import dash_bootstrap_components as dbc
 from dash import dcc, html
 
+_HINT_STYLE = {
+    "fontSize": "0.72rem",
+    "fontWeight": "600",
+    "color": "#1a3a6b",
+    "backgroundColor": "#eef3ff",
+    "border": "1px solid #b8cdf8",
+    "borderRadius": "4px",
+    "padding": "2px 8px",
+    "display": "inline-block",
+    "marginTop": "3px",
+}
+
 # Колірна палітра (відповідає D3 версії)
 OURA_COLOR = "#4A90D9"   # blue
 APPLE_COLOR = "#E87AA0"  # pink
@@ -73,7 +85,10 @@ def create_layout() -> html.Div:
                                         dbc.CardHeader(
                                             html.Div(
                                                 [
-                                                    html.H6("30-Day Sleep Duration", id="overview-title", className="mb-0 fw-bold"),
+                                                    html.Div([
+                                                        html.H6("30-Day Sleep Duration", id="overview-title", className="mb-0 fw-bold"),
+                                                        html.Span("👆 Click a bar to explore that night", style=_HINT_STYLE),
+                                                    ]),
                                                     html.Div(
                                                         [
                                                             html.Div([
@@ -106,15 +121,19 @@ def create_layout() -> html.Div:
                             dbc.Col(
                                 dbc.Card(
                                     [
-                                        dbc.CardHeader(
+                                        dbc.CardHeader([
                                             html.Div(
                                                 [
                                                     html.H6("Environment ↔ Sleep Correlation Matrix", className="mb-0 fw-bold"),
                                                     html.Span("Pearson r", className="text-muted small"),
                                                 ],
-                                                className="d-flex justify-content-between align-items-center"
-                                            )
-                                        ),
+                                                className="d-flex justify-content-between align-items-center mb-1",
+                                            ),
+                                            html.Span(
+                                                "🔵 Negative (blue) = lower levels → better sleep  ·  🔴 Positive (red) = higher levels → better sleep",
+                                                style=_HINT_STYLE,
+                                            ),
+                                        ]),
                                         dbc.CardBody(
                                             dcc.Graph(
                                                 id="chart-corr-heatmap",
@@ -140,7 +159,10 @@ def create_layout() -> html.Div:
                                     [
                                         dbc.CardHeader(
                                             dbc.Row([
-                                                dbc.Col(html.H6("Nightly Timeline (Click bar above)", id="detail-title", className="mb-0 fw-bold"), width="auto"),
+                                                dbc.Col([
+                                                    html.H6("Nightly Timeline (Click bar above)", id="detail-title", className="mb-0 fw-bold"),
+                                                    html.Span("🔍 Drag to zoom · Double-click to reset", style=_HINT_STYLE),
+                                                ], width="auto"),
                                                 dbc.Col(html.Div(id="night-badges"), className="text-end"),
                                             ], align="start", className="g-0")
                                         ),

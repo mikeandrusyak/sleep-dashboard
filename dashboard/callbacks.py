@@ -514,9 +514,9 @@ def register_callbacks(app):
             hovertemplate="<b>%{y} ↔ %{x}</b><br>Pearson r = %{z:.3f}<extra></extra>",
             showscale=True,
             colorbar=dict(
-                title="r", thickness=12, len=0.8,
-                tickvals=[-1, -0.5, 0, 0.5, 1],
-                ticktext=["-1", "-0.5", "0", "0.5", "1"],
+                title="r", thickness=12, len=0.6,
+                tickvals=[-1, 0, 1],
+                ticktext=["-1", "0", "+1"],
             ),
         ))
 
