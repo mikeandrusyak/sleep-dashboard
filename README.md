@@ -22,12 +22,6 @@ If no local database is found, the app automatically downloads a pre-collected b
 
 ---
 
-## Screenshots
-
-| Main Overview | Detailed Analysis | Room Sensors |
-|---|---|---|
-| ![Main](screenshots/main_overview.png) | ![Detailed](screenshots/detailed_analisys.png) | ![Sensors](screenshots/sensors.png) |
-
 ## Data Sources
 
 - **Oura Ring** — sleep score, sleep stages, HRV, heart rate, respiratory rate (Oura API v2)
