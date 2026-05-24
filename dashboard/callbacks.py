@@ -481,9 +481,9 @@ def register_callbacks(app):
             "avg_humidity": "Humidity (%)", "avg_sound": "Sound (amplitude)",
         }
         sleep_labels = {
-            "score": "Sleep Score", "deep_sec_h": "Deep Sleep",
-            "rem_sec_h": "REM Sleep", "efficiency": "Efficiency",
-            "total_sec_h": "Total Sleep", "hrv_avg": "HRV",
+            "score": "Sleep<br>Score", "deep_sec_h": "Deep<br>Sleep",
+            "rem_sec_h": "REM<br>Sleep", "efficiency": "Efficiency",
+            "total_sec_h": "Total<br>Sleep", "hrv_avg": "HRV",
         }
 
         avail_env   = [c for c in env_cols   if c in df.columns and df[c].notna().sum() > 2]
@@ -522,12 +522,12 @@ def register_callbacks(app):
 
         n = len(df.dropna(subset=avail_env + avail_sleep, how="all"))
         fig.update_layout(
-            **_base_layout(margin=dict(l=100, r=20, t=30, b=60)),
+            **_base_layout(margin=dict(l=100, r=20, t=30, b=80)),
             title=dict(
                 text=f"Pearson r — {n} nights of data",
                 font=dict(size=10, color="#888"), x=1, xanchor="right",
             ),
-            xaxis=dict(side="bottom", tickangle=-20),
+            xaxis=dict(side="bottom", tickangle=0),
             yaxis=dict(autorange="reversed"),
         )
         return fig

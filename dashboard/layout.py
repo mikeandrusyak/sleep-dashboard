@@ -15,8 +15,8 @@ _HINT_STYLE = {
 }
 
 # Колірна палітра (відповідає D3 версії)
-OURA_COLOR = "#4A90D9"   # blue
-APPLE_COLOR = "#E87AA0"  # pink
+OURA_COLOR = "#00897B"   # teal
+APPLE_COLOR = "#FDD835"  # orange
 
 STAGE_COLORS = {
     "Deep":  "#1565C0",
@@ -130,7 +130,7 @@ def create_layout() -> html.Div:
                                                 className="d-flex justify-content-between align-items-center mb-1",
                                             ),
                                             html.Span(
-                                                "🔵 Negative (blue) = lower levels → better sleep  ·  🔴 Positive (red) = higher levels → better sleep",
+                                                "🔵 Blue: lower environment values - better sleep  🔴 Red: higher environment values - better sleep",
                                                 style=_HINT_STYLE,
                                             ),
                                         ]),
