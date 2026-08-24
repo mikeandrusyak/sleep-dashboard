@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sleep Dashboard</title>
+  <meta name="description" content="Interactive sleep analysis combining Oura Ring, Apple Watch and bedroom environment sensors.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌙</text></svg>">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+        integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link href="assets/app.css" rel="stylesheet">
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+</head>
+<body>
+
+  <!-- ── Header & User Toggle ─────────────────────────────────────────── -->
+  <nav class="navbar navbar-dark bg-dark mb-4 shadow-sm">
+    <div class="container-fluid">
+      <a class="d-flex align-items-center text-decoration-none" href="./">
+        <span style="font-size:1.5rem">🌙</span>
+        <span class="navbar-brand ms-2 fw-bold mb-0">Sleep Dashboard</span>
+      </a>
+      <ul class="nav nav-pills site-tabs">
+        <li class="nav-item"><a class="nav-link active" href="index.html">Dashboard</a></li>
+        <li class="nav-item"><a class="nav-link" href="report.html">Report</a></li>
+      </ul>
+      <div class="d-flex align-items-center">
+        <label class="text-white-50 small me-2 mb-0">Active User:</label>
+        <div id="user-toggle">
+          <input type="radio" class="btn-check" name="user" id="user-mykhailo" value="mykhailo" checked>
+          <label class="btn btn-outline-info btn-sm ms-1" for="user-mykhailo">Mykhailo (Oura)</label>
+          <input type="radio" class="btn-check" name="user" id="user-kateryna" value="kateryna">
+          <label class="btn btn-outline-info btn-sm ms-1" for="user-kateryna">Kateryna (Apple)</label>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container-fluid px-4 pb-4">
+
+    <!-- ── Row 1: 30-Day Overview & Correlation Matrix ─────────────────── -->
+    <div class="row g-4">
+      <div class="col-lg-7 mb-4">
+        <div class="card shadow-sm h-100">
+          <div class="card-header">
+            <div class="d-flex justify-content-between align-items-center">
+              <div>
+                <h6 class="mb-0 fw-bold" id="overview-title">30-Day Sleep Duration</h6>
+                <span class="hint">👆 Click a bar to explore that night</span>
+              </div>
+              <div class="d-flex align-items-center">
+                <div>
+                  <span class="text-muted small me-1">Avg:</span>
+                  <span class="fw-bold text-primary small" id="stat-avg-duration">--</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="chart-monthly-bars" style="height:280px"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-5 mb-4">
+        <div class="card shadow-sm h-100">
+          <div class="card-header">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <h6 class="mb-0 fw-bold">Environment ↔ Sleep Correlation Matrix</h6>
+              <span class="text-muted small">Pearson r</span>
+            </div>
+            <span class="hint">🔵 Blue: lower environment values - better sleep &nbsp;🔴 Red: higher environment values - better sleep</span>
+          </div>
+          <div class="card-body">
+            <div id="chart-corr-heatmap" style="height:280px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Row 2: Nightly Timeline (The Big Sync Graph) ────────────────── -->
+    <div class="row">
+      <div class="col-12 mb-4">
+        <div class="card shadow-sm">
+          <div class="card-header">
+            <div class="row g-0 align-items-start">
+              <div class="col-auto">
+                <h6 class="mb-0 fw-bold" id="detail-title">Nightly Timeline (Click bar above)</h6>
+                <span class="hint">🔍 Drag to zoom · Double-click to reset</span>
+              </div>
+              <div class="col text-end" id="night-badges"></div>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="chart-nightly-detail" style="height:550px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="text-center text-muted small pb-3">
+      Static snapshot of the Sleep &amp; Environment Dashboard —
+      data collected 7 Apr – 19 May 2026
+      <!-- Add your repo link once it is on GitHub:
+           · <a href="https://github.com/<user>/<repo>" class="link-secondary">source on GitHub</a> -->
+    </footer>
+
+  </div>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>

@@ -58,3 +58,35 @@ ivi/
     ├── layout.py             ← Dash layout + user toggle + date picker
     └── callbacks.py          ← Charts & interactivity
 ```
+
+---
+
+## Static build (GitHub Pages)
+
+The data set is frozen, so the dashboard can also be served as plain files —
+no Python, no server — while keeping every interaction:
+
+```bash
+python build_static.py          # → docs/  (~7.5 MB)
+python -m http.server -d docs 8000
+```
+
+`build_static.py` pre-renders every figure the user can reach with the same
+builders the live app uses (`dashboard/figures.py`), and `docs/assets/app.js`
+swaps between them client-side. Zoom, pan, hover, the user toggle and
+click-a-bar-to-open-that-night all work unchanged; the timeline for each night
+is fetched lazily (~160 KB) on first click.
+
+Room sensor readings (logged every ~15 s) are downsampled to 1-minute bins on
+export — averaged, except `sound`, which uses max so loud events survive.
+Use `--resample none` for the raw resolution, or `--resample 2min` for a
+smaller site.
+
+The site has two tabs: **Dashboard** (the interactive charts) and **Report**
+(`docs/report.html`), which embeds `IVI report.pdf` — dataset, preprocessing,
+design rationale and the user evaluation. The PDF is copied to
+`docs/ivi-report.pdf` by hand; re-copy it if the report changes.
+
+To publish: push the repo to GitHub, then **Settings → Pages → Source: deploy
+from branch → `main` / `/docs`**. Rerun `build_static.py` and commit `docs/`
+whenever the data changes.
